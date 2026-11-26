@@ -699,8 +699,8 @@ tr[data-dragok]{cursor:grab}tr.dragging{opacity:.45}
         <div class="card spanel" id="pl-card">
           <h3>📋 רשימת השמעה <span class="hint" id="pl-sum" style="font-weight:400;margin-inline-start:auto"></span></h3>
           <div class="sp-body" id="pl-wrap"><div class="empty">הרשימה תתמלא כשהשידור יתחיל</div></div>
-          <div class="hint sp-foot">אפור = כבר שודר · כחול = באוויר · מתחת = מה שיתנגן (שעות משוערות) · ⬆⬇ הזזה · 🔁 החלפה · 🗑 מחיקה
-            · <a href="#" onclick="event.preventDefault();const c=document.getElementById('played-card');c.style.display=c.style.display==='none'?'':'none';">🗑 ניהול קבצי שירים שנוגנו</a></div>
+          <div class="hint sp-foot">אפור = כבר שודר · כחול = באוויר · מתחת = מה שיתנגן (שעות משוערות) · ⬆⬇ הזזה · 🔁 החלפה
+            · ✕ הוצאה מהרשימה · <span style="color:#e5484d">🗑 מחיקת הקובץ מהמחשב</span></div>
         </div>
         <div class="card spanel" id="hist-panel" style="display:none">   <!-- VER 1082: אוחד לתוך רשימת ההשמעה -->
           <h3>🕘 שודר <span class="hint" id="hist-sum" style="font-weight:400;margin-inline-start:auto"></span></h3>
@@ -4493,10 +4493,33 @@ function plPastRows(before){
     const at=Date.parse(e.t);if(!(at<before-400))continue;
     const ok=AIR[e.type]||(e.type==='news'&&/^📰 (מבזק חי|החדשות עלו|הפתיח זוהה)/.test(e.name||''));
     if(!ok)continue;
-    out.push({at,label:e.name||'',kind:e.type,src:e.src||''});
+    out.push({at,label:e.name||'',kind:e.type,src:e.src||'',id:plIdByLog(e)});
     if(out.length>=20)break;
   }
   return out.reverse();
+}
+// שורת-יומן → הקובץ (לפי "שם — אמן"), כדי שאפשר יהיה למחוק גם שיר ששודר
+function plIdByLog(e){
+  if(!AIR_DEL[e.type])return null;
+  const n=String(e.name||'');
+  const t=S.tracks.find(t=>t.type===e.type&&!t.missing&&(t.name+(t.artist?' — '+t.artist:''))===n);
+  return t?t.id:null;
+}
+const AIR_DEL={song:1,ad:1,sponsor:1,jingle:1};
+// 🗑 VER 1083: מחיקת הקובץ מתיקיית המקור (לסל המיחזור) — ויציאה מכל מקום ברשימה
+async function plDeleteFile(id){
+  const t=trk(id);if(!t)return;
+  const air=current&&current.track&&current.track.id===id;
+  if(!confirm('למחוק את הקובץ "'+t.name+(t.artist?' — '+t.artist:'')+'" מתיקיית המקור?\n\n'+t.file+'\n\nהקובץ יועבר לסל המיחזור של Windows (אפשר לשחזר משם).'+(air?'\n\nהשיר מתנגן עכשיו — הוא יסתיים כרגיל ולא יחזור.':'')))return;
+  try{await removeFile(t.file);}catch(e){}
+  for(let i=pending.length-1;i>=0;i--)if(pending[i]&&pending[i].trackId===id)pending.splice(i,1);
+  if(plannedNext&&plannedNext.trackId===id)plannedNext=null;
+  try{songPlan=songPlan.filter(x=>x.trackId!==id);}catch(e){}
+  S.tracks=S.tracks.filter(x=>x.id!==id);
+  if(!air&&urlCache[t.file]){try{URL.revokeObjectURL(urlCache[t.file]);}catch(e){}delete urlCache[t.file];}
+  try{logPlay('sys','🗑 נמחק מתיקיית המקור: '+t.name+(t.artist?' — '+t.artist:''),t.file);}catch(e){}
+  save();renderQueue();try{renderLibrarySoon();}catch(e){}try{preloadNext();}catch(e){}
+  toast('🗑 "'+t.name+'" נמחק — הועבר לסל המיחזור');
 }
 function plNewsMarks(from,to){
   const out=[];
@@ -4639,10 +4662,12 @@ function renderPlaylist(){
   const nm=r=>r.label?r.label:(r.stream?'📰 מבזק חי (סטרים)':(r.t?(r.t.name||''):''));
   const ar=r=>(r.t&&r.t.artist)?r.t.artist:'';
   const editable=r=>!r.stream&&r.t&&(r.pi>=0||r.fi>=0);
-  const acts=r=>editable(r)?`<button class="iconbtn" title="הזז למעלה" onclick="plAct('up',${r.pi},${r.fi??-1})">⬆</button><button class="iconbtn" title="הזז למטה" onclick="plAct('down',${r.pi},${r.fi??-1})">⬇</button><button class="iconbtn" title="החלף בשיר/קובץ אחר" onclick="plAct('swap',${r.pi},${r.fi??-1})">🔁</button><button class="iconbtn rm" title="מחק מהרשימה" onclick="plAct('del',${r.pi},${r.fi??-1})">🗑</button>`:'';
+  const fdel=id=>`<button class="iconbtn" title="מחק את הקובץ מתיקיית המקור (לסל המיחזור)" style="color:#e5484d" onclick="plDeleteFile('${id}')">🗑</button>`;
+  const acts=r=>editable(r)?`<button class="iconbtn" title="הזז למעלה" onclick="plAct('up',${r.pi},${r.fi??-1})">⬆</button><button class="iconbtn" title="הזז למטה" onclick="plAct('down',${r.pi},${r.fi??-1})">⬇</button><button class="iconbtn" title="החלף בשיר/קובץ אחר" onclick="plAct('swap',${r.pi},${r.fi??-1})">🔁</button><button class="iconbtn rm" title="הוצא מהרשימה (הקובץ נשאר)" onclick="plAct('del',${r.pi},${r.fi??-1})">✕</button>${fdel(r.t.id)}`
+    :(r.cls==='now'&&r.t&&!r.stream?fdel(r.t.id):'');
   let n=0;
   const pastHTML=past.map(r=>`<tr class="past"><td class="n">✓</td><td class="tm">${plHM(r.at)}</td><td class="du"></td><td class="nm">${esc(r.label)}</td><td class="ar"></td>
-      <td><span class="badge ${esc(r.kind)}">${TYPE_EMOJI[r.kind]||'🎬'} ${esc(KIND_HE[r.kind]||r.kind||'')}</span></td><td class="src">${esc(r.src||'')}</td><td></td></tr>`).join('');
+      <td><span class="badge ${esc(r.kind)}">${TYPE_EMOJI[r.kind]||'🎬'} ${esc(KIND_HE[r.kind]||r.kind||'')}</span></td><td class="src">${esc(r.src||'')}</td><td class="act">${r.id?fdel(r.id):''}</td></tr>`).join('');
   wrap.innerHTML='<table id="pl-table"><thead><tr><th>#</th><th>שעה</th><th>משך</th><th>שם</th><th>אמן</th><th>סוג</th><th class="src">מקור</th><th></th></tr></thead><tbody>'
     +pastHTML+(past.length?'<tr class="sep"><td colspan="8"></td></tr>':'')
     +rows.map((r,i)=>`<tr class="${r.cls}" data-row="${r.cls==='now'?'now':(r.pi>=0?'p':'x')}"${r.pi>=0?` data-pi="${r.pi}"`:''}${(r.pi>=0&&r.kind==='song'&&!r.stream)?' draggable="true" data-dragok="1" title="גרור כדי לשנות את המיקום"':''}>
@@ -5177,7 +5202,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1082', APP_BUILD='2026-11-26';
+const APP_VER='VER 1083', APP_BUILD='2026-11-26';
 async function init(){
   Neutralino.init();
   try{
@@ -10395,7 +10420,7 @@ function wxEdgeSynth(text,voiceName,ratePct){
       const gec=await wxEdgeGec();
       const cid=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
       ws=new WebSocket('wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1'
-        +'?TrustedClientToken='+WX_TTS_TOKEN+'&Sec-MS-GEC='+gec+'&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId='+cid);
+        +'?TrustedClientToken='+WX_TTS_TOKEN+'&Sec-MS-GEC='+gec+'&Sec-MS-GEC-Version=1-143.0.3650.75&ConnectionId='+cid);
     }catch(e){rej(e);return;}
     ws.binaryType='arraybuffer';
     const chunks=[];let settled=false;
@@ -10557,10 +10582,40 @@ async function annSynth(text){
   const key=voice+'|'+r+'|'+text;
   if(ANN.cache[key])return ANN.cache[key];
   initGraph();
-  const ab=await wxEdgeSynth(text,voice,(r>=1?'+':'-')+Math.abs(Math.round((r-1)*100))+'%');
-  const buf=await ctx.decodeAudioData(ab.slice(0));
+  let buf=null,edgeErr='';
+  try{
+    const ab=await wxEdgeSynth(text,voice,(r>=1?'+':'-')+Math.abs(Math.round((r-1)*100))+'%');
+    buf=await ctx.decodeAudioData(ab.slice(0));ANN.engine='מיקרוסופט';
+  }catch(e){edgeErr=String(e&&e.message||e);}
+  // 🛟 VER 1083: גיבוי — קול גוגל, מורד כקובץ דרך curl (בלי חסימות-דפדפן), כך שהאורך ידוע מראש
+  if(!buf){
+    try{buf=await annGoogleBuf(text);ANN.engine='גוגל (גיבוי)';
+      try{dlog('sys','🎙 קריין: מיקרוסופט לא זמין ('+edgeErr+') — קול גוגל',{});}catch(e){}}
+    catch(e2){throw new Error('מיקרוסופט: '+edgeErr+' · גוגל: '+String(e2&&e2.message||e2));}
+  }
   const ks=Object.keys(ANN.cache);if(ks.length>12)delete ANN.cache[ks[0]];
   ANN.cache[key]=buf;return buf;
+}
+async function annGoogleBuf(text){
+  if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין גישה ל-curl');
+  let dir=null;try{dir=await mtTmpDir();}catch(e){}
+  dir=dir||String(BASE).replace(/\\/g,'/');
+  const parts=wxSplitChunks(text),bufs=[];
+  for(let i=0;i<parts.length;i++){
+    const f=dir+'/radio-ann-'+Date.now()+'-'+i+'.mp3';
+    const url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=iw&q='+encodeURIComponent(parts[i]);
+    const r=await Neutralino.os.execCommand('curl -s -L -m 15 -A "Mozilla/5.0" -o "'+f+'" "'+url+'"');
+    if(r&&r.exitCode)throw new Error('curl קוד '+r.exitCode);
+    let ab=null;try{ab=await FS().readBinaryFile(f);}finally{try{await FS().remove(f);}catch(e){}}
+    if(!ab||ab.byteLength<500)throw new Error('תשובה ריקה');
+    bufs.push(await ctx.decodeAudioData(ab.slice(0)));
+  }
+  if(bufs.length===1)return bufs[0];
+  // מחברים את המשפטים לקובץ אחד (עם 0.15ש׳ שקט ביניהם)
+  const gap=Math.round(ctx.sampleRate*0.15),len=bufs.reduce((n,b)=>n+b.length,0)+gap*(bufs.length-1);
+  const out=ctx.createBuffer(1,len,ctx.sampleRate),d=out.getChannelData(0);let o=0;
+  for(const b of bufs){d.set(b.getChannelData(0),o);o+=b.length+gap;}
+  return out;
 }
 async function annPrepare(kind,key,atMs){
   if(ANN.prep[key])return;ANN.prep[key]={busy:true};
@@ -10594,7 +10649,7 @@ function annPlay(P,kind,manual){
   src.start();
   if(!manual)annLine(kind,false);   // הנוסח הבא בפעם הבאה
   try{logPlay('sig','🎙 קריין AI: '+P.text,manual?'נסיון ידני':(kind==='news'?'לפני החדשות':'לפני הפרסומות'));}catch(e){}
-  annStatus('🎙 באוויר: "'+P.text+'" ('+P.dur.toFixed(1)+'ש׳)');
+  annStatus('🎙 באוויר: "'+P.text+'" ('+P.dur.toFixed(1)+'ש׳ · קול '+(ANN.engine||'')+')');
 }
 function annOkToTalk(){
   if(talkOn||window.wxTalking)return false;
@@ -10667,7 +10722,7 @@ function annBindUI(){
     const text=annFill(line,kind==='news'?d.getTime()+3600000:Date.now());
     annStatus('⏳ מקליט את הקריין…');
     try{const buf=await annSynth(text);annPlay({buf,dur:buf.duration,text},kind,true);}
-    catch(e){annStatus('⚠️ הקול לא נוצר: '+(e&&e.message||e)+' — בדוק חיבור לאינטרנט');}
+    catch(e){annStatus('⚠️ הקול לא נוצר — '+(e&&e.message||e));}
   };
   g('ann-test-news').onclick=()=>test('news');g('ann-test-ad').onclick=()=>test('ad');
 }
