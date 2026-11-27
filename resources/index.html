@@ -1328,7 +1328,10 @@ tr[data-dragok]{cursor:grab}tr.dragging{opacity:.45}
           <label class="switch"><input type="checkbox" id="ann-ad-on"><span class="sl"></span></label></div>
         <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:6px">הטקסט לפני הפרסומות<small>כל שורה = נוסח אחר.</small></div>
           <textarea id="ann-ad-text" rows="2" style="width:100%;resize:vertical" placeholder="נמשיך מיד אחרי הפרסומות — הישארו איתנו ב{תחנה}"></textarea></div>
-        <div class="setrow"><div class="lbl">קול</div>
+        <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:8px">🎤 קריינים מוקלטים — לפי שעות<small>מעלים הקלטות של קריין אמיתי ובוחרים באילו שעות הוא בשידור (למשל: אייל 02:00–04:00). בשעות שלו ההקלטה שלו מתנגנת במקום קול ה-AI, ומסתיימת בדיוק בשעה העגולה / בסוף השיר. כמה קבצים לאותו קריין = מתחלפים לפי הסדר. מחוץ לשעות של כל הקריינים — קול ה-AI עם הטקסט שלמעלה.</small></div>
+          <div id="ann-rec-list"></div>
+          <button class="btn" id="ann-rec-add" type="button">➕ הוסף קריין</button></div>
+        <div class="setrow"><div class="lbl">קול ה-AI</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="ann-voice"><option value="f">👩 הילה (קול נשי)</option><option value="m">👨 אברי (קול גברי)</option></select>
           <select id="ann-rate"><option value="0.9">איטי</option><option value="1">רגיל</option><option value="1.1">מהיר</option><option value="1.2">מהיר מאוד</option></select></div></div>
         <div class="setrow"><div class="lbl">לסיים לפני החדשות<small>כמה זמן שקט בין סוף הדיבור לשעה העגולה</small></div>
@@ -5202,7 +5205,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1083', APP_BUILD='2026-11-26';
+const APP_VER='VER 1084', APP_BUILD='2026-11-27';
 async function init(){
   Neutralino.init();
   try{
@@ -10596,6 +10599,30 @@ async function annSynth(text){
   const ks=Object.keys(ANN.cache);if(ks.length>12)delete ANN.cache[ks[0]];
   ANN.cache[key]=buf;return buf;
 }
+/* 🎤 VER 1084: קריינים מוקלטים לפי שעות */
+const annMin=v=>{const p=String(v||'0:0').split(':');return(+p[0]||0)*60+(+p[1]||0);};
+function annRecFor(kind,atMs){
+  const d=new Date(atMs||Date.now()),m=d.getHours()*60+d.getMinutes();
+  for(const r of (annCfg().rec||[])){
+    if(r.on===false||!Array.isArray(r.files)||!r.files.length)continue;
+    if(!(r.for==='both'||r.for===kind))continue;
+    const f=annMin(r.from),t=annMin(r.to);
+    const endOk=x=>kind==='news'?x<=t:x<t;    // חדשות בשעת-הסיום עצמה עוד שייכות לקריין (02:00–04:00 = חדשות 2,3,4)
+    if(f<=t?(m>=f&&endOk(m)):(m>=f||endOk(m)))return r;
+  }
+  return null;
+}
+async function annRecBuf(r,peek){
+  const i=(r.rot||0)%r.files.length,f=r.files[i];
+  if(!peek){r.rot=i+1;save();}
+  initGraph();
+  const key='rec|'+f;
+  if(ANN.cache[key])return{buf:ANN.cache[key],file:f};
+  const ab=await readFileFast(f);
+  const buf=await ctx.decodeAudioData(ab.slice(0));
+  ANN.cache[key]=buf;return{buf,file:f};
+}
+const annBase=f=>String(f||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'');
 async function annGoogleBuf(text){
   if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין גישה ל-curl');
   let dir=null;try{dir=await mtTmpDir();}catch(e){}
@@ -10619,6 +10646,12 @@ async function annGoogleBuf(text){
 }
 async function annPrepare(kind,key,atMs){
   if(ANN.prep[key])return;ANN.prep[key]={busy:true};
+  const rec=annRecFor(kind,atMs);
+  if(rec){
+    try{const x=await annRecBuf(rec,true);
+      ANN.prep[key]={buf:x.buf,dur:x.buf.duration,text:'🎤 '+rec.name+' · '+annBase(x.file),kind,rec:rec.id};try{renderPlaylist();}catch(e){}return;}
+    catch(e){try{logPlay('sys','⚠️ קובץ הקריין "'+rec.name+'" לא נטען — עוברים לקול ה-AI','קריין');}catch(x){}ANN.prep[key]={busy:true};}
+  }
   const line=annLine(kind,true);if(!line){ANN.prep[key]={none:true};return;}
   const text=annFill(line,atMs);
   try{const buf=await annSynth(text);ANN.prep[key]={buf,dur:buf.duration,text,kind};try{renderPlaylist();}catch(e){}}
@@ -10629,8 +10662,9 @@ async function annPrepare(kind,key,atMs){
 function annPlanFor(kind,atMs){
   const c=annCfg();if(kind==='news'?!c.newsOn:!c.adOn)return null;
   const P=ANN.prep[kind+'|'+atMs];
-  const text=P&&P.text?P.text:annFill(annLine(kind,true)||'',atMs);if(!text)return null;
-  const dur=P&&P.dur?P.dur:Math.max(2,text.length*0.075/(+c.rate||1));
+  const rec=!P&&annRecFor(kind,atMs);
+  const text=P&&P.text?P.text:(rec?'🎤 '+rec.name+' (הקלטה)':annFill(annLine(kind,true)||'',atMs));if(!text)return null;
+  const dur=P&&P.dur?P.dur:(rec?6:Math.max(2,text.length*0.075/(+c.rate||1)));
   return{dur,preview:text.length>48?text.slice(0,46)+'…':text};
 }
 function annStop(){
@@ -10647,9 +10681,10 @@ function annPlay(P,kind,manual){
     if(kind==='news'&&!manual){ANN.holdUntil=Date.now()+20000;clearTimeout(ANN.holdT);ANN.holdT=setTimeout(()=>{ANN.holdUntil=0;applyDuck(1.2);},20000);applyDuck(.3);}
     else applyDuck(1.2);};
   src.start();
-  if(!manual)annLine(kind,false);   // הנוסח הבא בפעם הבאה
+  if(!manual){if(P.rec){const r=(annCfg().rec||[]).find(x=>x.id===P.rec);if(r){r.rot=((r.rot||0)+1)%Math.max(1,r.files.length);save();}}
+    else annLine(kind,false);}   // הנוסח/ההקלטה הבאים בפעם הבאה
   try{logPlay('sig','🎙 קריין AI: '+P.text,manual?'נסיון ידני':(kind==='news'?'לפני החדשות':'לפני הפרסומות'));}catch(e){}
-  annStatus('🎙 באוויר: "'+P.text+'" ('+P.dur.toFixed(1)+'ש׳ · קול '+(ANN.engine||'')+')');
+  annStatus('🎙 באוויר: "'+P.text+'" ('+P.dur.toFixed(1)+'ש׳'+(P.rec?' · הקלטה':' · קול '+(ANN.engine||''))+')');
 }
 function annOkToTalk(){
   if(talkOn||window.wxTalking)return false;
@@ -10702,6 +10737,53 @@ function annTick(){
   if(Object.keys(ANN.done).length>200){ANN.done={};}
 }
 setInterval(()=>{try{annTick();}catch(e){}},250);
+function annRecRender(){
+  const box=document.getElementById('ann-rec-list');if(!box)return;
+  const L=annCfg().rec||[];
+  box.innerHTML=L.length?L.map(r=>`<div class="card" style="padding:10px;margin-bottom:8px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <label class="switch" title="פעיל"><input type="checkbox" ${r.on!==false?'checked':''} onchange="annRecSet('${r.id}','on',this.checked)"><span class="sl"></span></label>
+      <input type="text" value="${esc(r.name||'')}" placeholder="שם הקריין" style="width:130px" onchange="annRecSet('${r.id}','name',this.value)">
+      <span>משעה</span><input type="time" value="${esc(r.from||'00:00')}" onchange="annRecSet('${r.id}','from',this.value)">
+      <span>עד</span><input type="time" value="${esc(r.to||'23:59')}" onchange="annRecSet('${r.id}','to',this.value)">
+      <select onchange="annRecSet('${r.id}','for',this.value)">
+        <option value="news"${r.for==='news'?' selected':''}>לפני החדשות</option>
+        <option value="ad"${r.for==='ad'?' selected':''}>לפני הפרסומות</option>
+        <option value="both"${r.for==='both'?' selected':''}>לפני שניהם</option></select>
+      <button class="btn small" type="button" onclick="annRecUpload('${r.id}')">📁 העלה הקלטות</button>
+      <button class="btn small" type="button" onclick="annRecTest('${r.id}')" ${r.files&&r.files.length?'':'disabled'}>▶ נסה</button>
+      <button class="iconbtn" type="button" title="מחק קריין" onclick="annRecDel('${r.id}')">🗑</button>
+    </div>
+    <div class="hint" style="margin-top:6px">${r.files&&r.files.length?r.files.map((f,i)=>`${i===((r.rot||0)%r.files.length)?'▶ ':''}${esc(annBase(f))} <a href="#" title="הסר" onclick="event.preventDefault();annRecRmFile('${r.id}',${i})">✕</a>`).join(' · '):'⚠️ עוד לא הועלו הקלטות'}</div>
+  </div>`).join(''):'<div class="hint" style="margin-bottom:8px">אין קריינים מוקלטים — כל הקריינות בקול ה-AI.</div>';
+}
+function annRecGet(id){return(annCfg().rec||[]).find(r=>r.id===id);}
+function annRecSet(id,k,v){const r=annRecGet(id);if(!r)return;r[k]=v;ANN.prep={};save();annRecRender();try{renderPlaylist();}catch(e){}}
+function annRecDel(id){const r=annRecGet(id);if(!r||!confirm('למחוק את הקריין "'+r.name+'"? (ההקלטות עצמן נשארות בתיקייה)'))return;
+  annCfg().rec=annCfg().rec.filter(x=>x.id!==id);ANN.prep={};save();annRecRender();}
+function annRecRmFile(id,i){const r=annRecGet(id);if(!r)return;r.files.splice(i,1);r.rot=0;ANN.prep={};save();annRecRender();}
+async function annRecUpload(id){
+  const r=annRecGet(id);if(!r)return;
+  let paths=[];
+  try{paths=await Neutralino.os.showOpenDialog('הקלטות של '+r.name,{multiSelections:true,
+    filters:[{name:'קבצי אודיו',extensions:['mp3','wav','ogg','m4a','aac','flac','opus','wma']}]});}catch(e){}
+  if(!paths||!paths.length)return;
+  // מעתיקים לתיקיית התחנה (מדיה/קריינים/<שם>) — כך ההקלטות לא הולכות לאיבוד אם המקור נמחק
+  const dir=MEDIA_ROOT+'/קריינים/'+String(r.name||'קריין').replace(/[\\/:*?"<>|]/g,'_');
+  try{await FS().createDirectory(MEDIA_ROOT+'/קריינים');}catch(e){}try{await FS().createDirectory(dir);}catch(e){}
+  let n=0;
+  for(const p of paths){const base=p.split(/[\\/]/).pop();if(!AUDIO_RE.test(base))continue;
+    let dst=dir+'/'+base;
+    try{await FS().copy(p,dst,{recursive:false,overwrite:true,skip:false});}catch(e){dst=p;}   // ההעתקה נכשלה — משתמשים במקור
+    if(!r.files.includes(dst)){r.files.push(dst);n++;}}
+  ANN.prep={};save();annRecRender();toast(n?'🎤 נוספו '+n+' הקלטות ל'+r.name:'לא נוספו קבצים');
+}
+async function annRecTest(id){
+  const r=annRecGet(id);if(!r||!r.files.length)return;
+  annStatus('⏳ טוען הקלטה…');
+  try{const x=await annRecBuf(r,true);annPlay({buf:x.buf,dur:x.buf.duration,text:'🎤 '+r.name+' · '+annBase(x.file),rec:r.id},'news',true);}
+  catch(e){annStatus('⚠️ ההקלטה לא נטענה — '+(e&&e.message||e));}
+}
 function annBindUI(){
   const c=annCfg(),g=id=>document.getElementById(id);if(!g('ann-news-on'))return;
   g('ann-news-on').checked=!!c.newsOn;g('ann-ad-on').checked=!!c.adOn;
@@ -10725,6 +10807,10 @@ function annBindUI(){
     catch(e){annStatus('⚠️ הקול לא נוצר — '+(e&&e.message||e));}
   };
   g('ann-test-news').onclick=()=>test('news');g('ann-test-ad').onclick=()=>test('ad');
+  g('ann-rec-add').onclick=()=>{const cc=annCfg();cc.rec=cc.rec||[];
+    cc.rec.push({id:'r'+Date.now().toString(36),name:'קריין '+(cc.rec.length+1),from:'00:00',to:'23:59',for:'news',files:[],on:true,rot:0});
+    save();annRecRender();};
+  annRecRender();
 }
 /* 🕐 תזמון: פעם בשעה נבחרת, בדקה שנבחרה (עם השלמה עד 8 דק׳ אם חדשות באוויר) */
 function wxTick(){
