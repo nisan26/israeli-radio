@@ -257,6 +257,11 @@ select.sp-pos,select.sp-prio{font-size:12px;padding:3px 6px;border-radius:8px;ma
 @media(max-width:1100px){#live-top.studio #nowplaying{grid-template-columns:1fr auto;grid-template-areas:"a c" "b b" "d d"}}
 #studio-grid{display:grid;grid-template-columns:1fr 1.55fr;gap:14px;margin-bottom:16px}
 #pl-table tr.past td{opacity:.55}
+.badge.host{background:rgba(122,92,255,.16);color:#7a5cff}
+.host-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:1100px){.host-grid{grid-template-columns:1fr}}
+#host-root .setrow input[type=time]{width:110px}
+#host-root .switch{display:inline-block;vertical-align:middle}
 #pl-table tr.past td.nm{text-decoration:none}
 #pl-table tr.newsmark td{background:rgba(229,72,77,.14);font-weight:700}
 #pl-table tr.annmark td{background:rgba(122,92,255,.12)}
@@ -470,6 +475,7 @@ tr[data-dragok]{cursor:grab}tr.dragging{opacity:.45}
     <button class="navbtn" data-sec="weather"><span class="em">🌤</span>קריין מזג-אוויר</button>
     <button class="navbtn" data-sec="hours"><span class="em">🕐</span>לוח שעות</button>
     <button class="navbtn" data-sec="devlog"><span class="em">🔬</span>לוג מפתח</button>
+    <button class="navbtn" data-sec="host"><span class="em">🎙</span>מגיש AI</button>
     <button class="navbtn" data-sec="more"><span class="em">⚙️</span>יומן והגדרות</button>
     <div style="margin-top:auto"></div>
     <div id="side-listen" title="מצב ההאזנה הקבועה לסטרים החדשות">
@@ -1214,6 +1220,11 @@ tr[data-dragok]{cursor:grab}tr.dragging{opacity:.45}
     </section>
 
     <!-- ================= MORE ================= -->
+    <section class="section" id="sec-host">
+      <h2 class="pagetitle">🎙 מגיש AI</h2>
+      <div class="pagesub">שני מגישים וירטואליים (ElevenLabs) שמציגים שירים, שעה, מזג אוויר וברכות — נכנסים רק בין שני שירים, ולעולם לא קוטעים שיר, פרסומת, חדשות או ג'ינגל.</div>
+      <div id="host-root"></div>
+    </section>
     <section class="section" id="sec-more">
       <h2 class="pagetitle">יומן והגדרות</h2>
       <div class="pagesub"></div>
@@ -1319,27 +1330,6 @@ tr[data-dragok]{cursor:grab}tr.dragging{opacity:.45}
           <button class="btn" id="ij-test">▶ נסה עכשיו על השיר שבאוויר</button></div>
       </div>
       <div class="card">
-        <h3>🎙 קריין AI לפני החדשות והפרסומות</h3>
-        <div class="setrow"><div class="lbl">🎙 לפני החדשות (בכל שעה עגולה)<small>הקריין מדבר מעל סוף השיר (המוזיקה מונמכת) ומסיים בדיוק בשעה העגולה — ואז החדשות נכנסות. לפי השעות שבהגדרות "חדשות AI".</small></div>
-          <label class="switch"><input type="checkbox" id="ann-news-on"><span class="sl"></span></label></div>
-        <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:6px">הטקסט לפני החדשות<small>כל שורה = נוסח אחר (מתחלפים לפי הסדר). אפשר לכתוב {שעה} ו-{תחנה}.</small></div>
-          <textarea id="ann-news-text" rows="3" style="width:100%;resize:vertical" placeholder="השעה {שעה}, אתם מאזינים ל{תחנה} — ואלה החדשות"></textarea></div>
-        <div class="setrow"><div class="lbl">🎙 לפני הפרסומות<small>מדבר מעל סוף השיר שלפני הפסקת הפרסומות, ומסיים בדיוק כשהשיר נגמר.</small></div>
-          <label class="switch"><input type="checkbox" id="ann-ad-on"><span class="sl"></span></label></div>
-        <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:6px">הטקסט לפני הפרסומות<small>כל שורה = נוסח אחר.</small></div>
-          <textarea id="ann-ad-text" rows="2" style="width:100%;resize:vertical" placeholder="נמשיך מיד אחרי הפרסומות — הישארו איתנו ב{תחנה}"></textarea></div>
-        <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:8px">🎤 קריינים מוקלטים — לפי שעות<small>מעלים הקלטות של קריין אמיתי ובוחרים באילו שעות הוא בשידור (למשל: אייל 02:00–04:00). בשעות שלו ההקלטה שלו מתנגנת במקום קול ה-AI, ומסתיימת בדיוק בשעה העגולה / בסוף השיר. כמה קבצים לאותו קריין = מתחלפים לפי הסדר. מחוץ לשעות של כל הקריינים — קול ה-AI עם הטקסט שלמעלה.</small></div>
-          <div id="ann-rec-list"></div>
-          <button class="btn" id="ann-rec-add" type="button">➕ הוסף קריין</button></div>
-        <div class="setrow"><div class="lbl">קול ה-AI</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="ann-voice"><option value="f">👩 הילה (קול נשי)</option><option value="m">👨 אברי (קול גברי)</option></select>
-          <select id="ann-rate"><option value="0.9">איטי</option><option value="1">רגיל</option><option value="1.1">מהיר</option><option value="1.2">מהיר מאוד</option></select></div></div>
-        <div class="setrow"><div class="lbl">לסיים לפני החדשות<small>כמה זמן שקט בין סוף הדיבור לשעה העגולה</small></div>
-          <select id="ann-lead"><option value="0">בדיוק בשעה העגולה</option><option value="0.5">חצי שנייה לפני</option><option value="1">שנייה לפני</option><option value="2">2 שניות לפני</option></select></div>
-        <div class="setrow"><div class="lbl"><span class="hint" id="ann-status">דורש חיבור לאינטרנט (קול AI של מיקרוסופט, כמו קריין מזג-האוויר)</span></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="ann-test-news">▶ נסה: לפני חדשות</button><button class="btn" id="ann-test-ad">▶ נסה: לפני פרסומות</button></div></div>
-      </div>
-      <div class="card">
         <h3>🎛 אקולייזר</h3>
         <div class="eq-mount" id="eq-settings"></div>
       </div>
@@ -1382,8 +1372,8 @@ tr[data-dragok]{cursor:grab}tr.dragging{opacity:.45}
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=> 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const TYPE_HE={song:'שיר',ad:'פרסומת',sponsor:'תשדיר חסות',jingle:"ג'ינגל",news:'מבזק',sig:'אות מבזק',meta:'מטא-דאטה'};
-const TYPE_EMOJI={song:'🎵',ad:'📢',sponsor:'🤝',jingle:'🎛',news:'📰',sig:'🎺',meta:'📻'};
+const TYPE_HE={host:'מגיש AI',song:'שיר',ad:'פרסומת',sponsor:'תשדיר חסות',jingle:"ג'ינגל",news:'מבזק',sig:'אות מבזק',meta:'מטא-דאטה'};
+const TYPE_EMOJI={host:'🎙',song:'🎵',ad:'📢',sponsor:'🤝',jingle:'🎛',news:'📰',sig:'🎺',meta:'📻'};
 function fmtDur(s){if(!isFinite(s)||s<0)s=0;const m=Math.floor(s/60),ss=Math.floor(s%60);return m+':'+String(ss).padStart(2,'0');}
 function pad2(n){return String(n).padStart(2,'0');}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3000);}
@@ -1496,6 +1486,7 @@ async function fastRead(file){
 const readFileFast=f=>fastRead(f).then(ab=>ab||FS().readBinaryFile(f));
 async function trackURL(id,bg){
   const t=trk(id);if(!t||t.missing)return null;
+  if(t.hostUrl)return t.hostUrl;   // 🎙 הקלטת מגיש AI — כבר בזיכרון
   if(urlCache[t.file])return urlCache[t.file];
   /* 🎙 RadioStudio.exe: הקובץ מוזרם ישירות מהדיסק — הניגון מתחיל מיד, בלי לטעון את כל הקובץ לזיכרון */
   if(window.__STUDIO&&window.__studioMediaURL){
@@ -1922,7 +1913,7 @@ function devBindUI(){
   const cl=document.getElementById('dev-clear');
   if(cl)cl.onclick=()=>{if(!confirm('לנקות את לוג-המפתח?'))return;DEV.buf=[];devSave();devRender();};
 }
-const trk=id=>S.tracks.find(t=>t.id===id);
+const trk=id=>(typeof HOST!=='undefined'&&HOST.tracks[id])||S.tracks.find(t=>t.id===id);   // 🎙 VER 1085: גם הקלטות המגיש
 const byType=ty=>S.tracks.filter(t=>t.type===ty&&!t.missing);
 const playlists=()=>[...new Set(S.tracks.filter(t=>t.type==='song'&&t.pl).map(t=>t.pl))].sort();
 const plSongs=pl=>S.tracks.filter(t=>t.type==='song'&&!t.missing&&(pl===''||t.pl===pl));
@@ -2163,6 +2154,7 @@ $$('.navbtn').forEach(b=>b.onclick=()=>{
   if(b.dataset.sec==='more'){try{const m=document.getElementById('eq-settings');if(m){m.innerHTML=eqPanelHTML();eqWire(m);}}catch(e){}if(typeof _logRenderDirty!=='undefined'&&_logRenderDirty){_logRenderDirty=false;renderLog();}
                              if(typeof mtBindUI==='function')mtBindUI();}
   if(b.dataset.sec==='weather'&&typeof wxBindUI==='function')wxBindUI();
+  if(b.dataset.sec==='host'&&typeof hostRenderUI==='function')hostRenderUI();
   if(b.dataset.sec==='devlog'){devBindUI();devRender();DEV.renderDirty=false;}
   if(b.dataset.sec==='edlog'){try{AID._edLogSig='';aidEdLogRender();}catch(e){}}
 });
@@ -2665,7 +2657,6 @@ function bindSettings(){
   if($('#set-autostart'))$('#set-autostart').checked=s.autoStart!==false;
   if($('#set-rebirth'))$('#set-rebirth').checked=!(s.rebirth&&s.rebirth.on===false);
   try{ijBindUI();}catch(e){console.warn('ij ui',e);}
-  try{annBindUI();}catch(e){console.warn('ann ui',e);}
   {const pm=document.getElementById('pn-mode');if(pm)pm.value=S.settings.pnMode==='all'?'all':'one';}
   renderPrioList();
   bindColPanels();
@@ -3072,7 +3063,7 @@ function updateNormStatus(){
 }
 function applyDuck(rampSec){
   if(!ctx)return;
-  let duck=(talkOn||cartPlaying||window.wxTalking||(typeof ANN!=='undefined'&&(ANN.talking||Date.now()<ANN.holdUntil)))?(S.settings.duckPct/100):1;
+  let duck=(talkOn||cartPlaying||window.wxTalking)?(S.settings.duckPct/100):1;
   // 🎚 VER 1078: אות על פתיח השיר — השיר יורד לרקע בזמן שהאות מתנגן
   if(IJ.playing)duck=Math.min(duck,Math.max(0,Math.min(1,(+ijCfg().duck||25)/100)));
   const ramp=(typeof rampSec==='number'&&rampSec>0)?rampSec:.35;
@@ -3392,7 +3383,8 @@ function prioRank(item){
   if(!item)return 99;
   if(item.now)return -2;   // VER 1064: "שדר עכשיו" מהחיפוש — לפני כל מה שבתור
   if(item.kind==='news'||item.kind==='sig')return -1;
-  if(item.pn)return .4;     // 📰 VER 1081: ג'ינגל אחרי-החדשות — לפני הפרסומות
+  if(item.pn)return .4;
+  if(item.kind==='host')return 2.95;   // 🎙 VER 1085: מגיש AI — מיד לפני השיר הבא (אחרי פרסומות)     // 📰 VER 1081: ג'ינגל אחרי-החדשות — לפני הפרסומות
   if(item.spot)return .5;   // 📢 קבצים מתוזמנים — שומרים על סדר העדיפות שהמנוע קבע
   const ord=S.settings.breakOrder||['jingle','ad','sponsor'];
   const i=ord.indexOf(item.kind);
@@ -4490,7 +4482,7 @@ function plHM(ms){const d=new Date(ms);return pad2(d.getHours())+':'+pad2(d.getM
 let _plFut=[];
 const PL_NEWS_DUR=180;   // הערכה למשך מהדורה (לחישוב השעות שאחריה)
 function plPastRows(before){
-  const AIR={song:1,ad:1,sponsor:1,jingle:1,program:1,sig:1};
+  const AIR={host:1,song:1,ad:1,sponsor:1,jingle:1,program:1,sig:1};
   const out=[];
   for(const e of (S.log||[])){
     const at=Date.parse(e.t);if(!(at<before-400))continue;
@@ -4532,7 +4524,6 @@ function plNewsMarks(from,to){
   const d=new Date(from);d.setMinutes(0,0,0);let h=d.getTime()+3600000;
   for(;h<=to&&out.length<8;h+=3600000){
     const hd=new Date(h);if(!c.hours.includes(hd.getHours())||!c.days.includes(hd.getDay()))continue;
-    try{const a=annPlanFor('news',h);if(a)out.push({cls:'annmark',at:h-a.dur*1000,dur:a.dur,t:null,kind:'sig',label:'🎙 קריין לפני החדשות: '+a.preview,src:'מסתיים בדיוק ב-'+pad2(hd.getHours())+':00'});}catch(e){}
     out.push({cls:'newsmark',at:h,dur:PL_NEWS_DUR,t:null,kind:'news',label:'📰 חדשות '+pad2(hd.getHours())+':00',src:'צפוי · משך משוער'});
   }
   return out;
@@ -4661,13 +4652,13 @@ function renderPlaylist(){
   // 🕘 VER 1082: מה שכבר שודר — מעל "באוויר" (מהיומן)
   const past=plPastRows(rows.length&&rows[0].cls==='now'?rows[0].at:now);
   if(!rows.length&&!past.length){wrap.innerHTML='<div class="empty">הרשימה תתמלא כשהשידור יתחיל</div>';const s0=$('#pl-sum');if(s0)s0.textContent='';return;}
-  const KIND_HE={song:'שיר',ad:'פרסומת',sponsor:'חסות',jingle:"ג'ינגל",news:'חדשות',sig:'אות',program:'תוכנית',meta:'מטא'};
+  const KIND_HE={host:'מגיש AI',song:'שיר',ad:'פרסומת',sponsor:'חסות',jingle:"ג'ינגל",news:'חדשות',sig:'אות',program:'תוכנית',meta:'מטא'};
   const nm=r=>r.label?r.label:(r.stream?'📰 מבזק חי (סטרים)':(r.t?(r.t.name||''):''));
   const ar=r=>(r.t&&r.t.artist)?r.t.artist:'';
   const editable=r=>!r.stream&&r.t&&(r.pi>=0||r.fi>=0);
   const fdel=id=>`<button class="iconbtn" title="מחק את הקובץ מתיקיית המקור (לסל המיחזור)" style="color:#e5484d" onclick="plDeleteFile('${id}')">🗑</button>`;
-  const acts=r=>editable(r)?`<button class="iconbtn" title="הזז למעלה" onclick="plAct('up',${r.pi},${r.fi??-1})">⬆</button><button class="iconbtn" title="הזז למטה" onclick="plAct('down',${r.pi},${r.fi??-1})">⬇</button><button class="iconbtn" title="החלף בשיר/קובץ אחר" onclick="plAct('swap',${r.pi},${r.fi??-1})">🔁</button><button class="iconbtn rm" title="הוצא מהרשימה (הקובץ נשאר)" onclick="plAct('del',${r.pi},${r.fi??-1})">✕</button>${fdel(r.t.id)}`
-    :(r.cls==='now'&&r.t&&!r.stream?fdel(r.t.id):'');
+  const acts=r=>editable(r)?`<button class="iconbtn" title="הזז למעלה" onclick="plAct('up',${r.pi},${r.fi??-1})">⬆</button><button class="iconbtn" title="הזז למטה" onclick="plAct('down',${r.pi},${r.fi??-1})">⬇</button>${r.t.type!=='host'?`<button class="iconbtn" title="החלף בשיר/קובץ אחר" onclick="plAct('swap',${r.pi},${r.fi??-1})">🔁</button>`:''}<button class="iconbtn rm" title="הוצא מהרשימה (הקובץ נשאר)" onclick="plAct('del',${r.pi},${r.fi??-1})">✕</button>${r.t.type!=='host'?fdel(r.t.id):''}`
+    :(r.cls==='now'&&r.t&&!r.stream&&r.t.type!=='host'?fdel(r.t.id):'');
   let n=0;
   const pastHTML=past.map(r=>`<tr class="past"><td class="n">✓</td><td class="tm">${plHM(r.at)}</td><td class="du"></td><td class="nm">${esc(r.label)}</td><td class="ar"></td>
       <td><span class="badge ${esc(r.kind)}">${TYPE_EMOJI[r.kind]||'🎬'} ${esc(KIND_HE[r.kind]||r.kind||'')}</span></td><td class="src">${esc(r.src||'')}</td><td class="act">${r.id?fdel(r.id):''}</td></tr>`).join('');
@@ -5205,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1084', APP_BUILD='2026-11-27';
+const APP_VER='VER 1085', APP_BUILD='2026-11-28';
 async function init(){
   Neutralino.init();
   try{
@@ -10560,258 +10551,6 @@ async function wxSpeakNow(manual){
   }catch(e){wxStatus('⚠️ שגיאה: '+(e&&e.message||e));}
   finally{WX._speakBusy=false;}
 }
-/* ================= 🎙 VER 1082: קריין AI לפני החדשות והפרסומות =================
-   הטקסט מוקלט מראש (קול-AI של מיקרוסופט) כדי לדעת את אורכו המדויק, ואז מתחיל בדיוק
-   כך שיסתיים: בחדשות — בשעה העגולה; בפרסומות — ברגע שהשיר שלפניהן נגמר.
-   המוזיקה מונמכת מתחתיו, ואחרי קריין-החדשות נשארת מונמכת עד שהחדשות נכנסות (עד 20ש׳). */
-var ANN={talking:false,src:null,cache:{},prep:{},done:{},holdUntil:0,holdT:null};
-function annCfg(){
-  const d={newsOn:false,newsText:'השעה {שעה}, אתם מאזינים ל{תחנה} — ואלה החדשות',adOn:false,adText:'נמשיך מיד אחרי הפרסומות — הישארו איתנו ב{תחנה}',voice:'f',rate:1,lead:0.5};
-  S.announcer=Object.assign(d,S.announcer||{});return S.announcer;
-}
-const ANN_HOURS=['שתים עשרה','אחת','שתיים','שלוש','ארבע','חמש','שש','שבע','שמונה','תשע','עשר','אחת עשרה'];
-function annFill(txt,atMs){
-  const h=new Date(atMs||Date.now()).getHours();
-  return String(txt).replace(/\{שעה\}/g,h===0?'חצות':ANN_HOURS[h%12]).replace(/\{תחנה\}/g,(S.settings&&S.settings.stationName)||'התחנה');
-}
-function annLine(kind,peek){
-  const c=annCfg(),L=String(kind==='news'?c.newsText:c.adText||'').split('\n').map(x=>x.trim()).filter(Boolean);
-  if(!L.length)return'';
-  const k='annRot_'+kind,i=(S[k]||0)%L.length;if(!peek)S[k]=i+1;return L[i];
-}
-function annStatus(m){const e=document.getElementById('ann-status');if(e)e.textContent=m;}
-async function annSynth(text){
-  const c=annCfg(),voice=c.voice==='m'?'he-IL-AvriNeural':'he-IL-HilaNeural',r=+c.rate||1;
-  const key=voice+'|'+r+'|'+text;
-  if(ANN.cache[key])return ANN.cache[key];
-  initGraph();
-  let buf=null,edgeErr='';
-  try{
-    const ab=await wxEdgeSynth(text,voice,(r>=1?'+':'-')+Math.abs(Math.round((r-1)*100))+'%');
-    buf=await ctx.decodeAudioData(ab.slice(0));ANN.engine='מיקרוסופט';
-  }catch(e){edgeErr=String(e&&e.message||e);}
-  // 🛟 VER 1083: גיבוי — קול גוגל, מורד כקובץ דרך curl (בלי חסימות-דפדפן), כך שהאורך ידוע מראש
-  if(!buf){
-    try{buf=await annGoogleBuf(text);ANN.engine='גוגל (גיבוי)';
-      try{dlog('sys','🎙 קריין: מיקרוסופט לא זמין ('+edgeErr+') — קול גוגל',{});}catch(e){}}
-    catch(e2){throw new Error('מיקרוסופט: '+edgeErr+' · גוגל: '+String(e2&&e2.message||e2));}
-  }
-  const ks=Object.keys(ANN.cache);if(ks.length>12)delete ANN.cache[ks[0]];
-  ANN.cache[key]=buf;return buf;
-}
-/* 🎤 VER 1084: קריינים מוקלטים לפי שעות */
-const annMin=v=>{const p=String(v||'0:0').split(':');return(+p[0]||0)*60+(+p[1]||0);};
-function annRecFor(kind,atMs){
-  const d=new Date(atMs||Date.now()),m=d.getHours()*60+d.getMinutes();
-  for(const r of (annCfg().rec||[])){
-    if(r.on===false||!Array.isArray(r.files)||!r.files.length)continue;
-    if(!(r.for==='both'||r.for===kind))continue;
-    const f=annMin(r.from),t=annMin(r.to);
-    const endOk=x=>kind==='news'?x<=t:x<t;    // חדשות בשעת-הסיום עצמה עוד שייכות לקריין (02:00–04:00 = חדשות 2,3,4)
-    if(f<=t?(m>=f&&endOk(m)):(m>=f||endOk(m)))return r;
-  }
-  return null;
-}
-async function annRecBuf(r,peek){
-  const i=(r.rot||0)%r.files.length,f=r.files[i];
-  if(!peek){r.rot=i+1;save();}
-  initGraph();
-  const key='rec|'+f;
-  if(ANN.cache[key])return{buf:ANN.cache[key],file:f};
-  const ab=await readFileFast(f);
-  const buf=await ctx.decodeAudioData(ab.slice(0));
-  ANN.cache[key]=buf;return{buf,file:f};
-}
-const annBase=f=>String(f||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'');
-async function annGoogleBuf(text){
-  if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין גישה ל-curl');
-  let dir=null;try{dir=await mtTmpDir();}catch(e){}
-  dir=dir||String(BASE).replace(/\\/g,'/');
-  const parts=wxSplitChunks(text),bufs=[];
-  for(let i=0;i<parts.length;i++){
-    const f=dir+'/radio-ann-'+Date.now()+'-'+i+'.mp3';
-    const url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=iw&q='+encodeURIComponent(parts[i]);
-    const r=await Neutralino.os.execCommand('curl -s -L -m 15 -A "Mozilla/5.0" -o "'+f+'" "'+url+'"');
-    if(r&&r.exitCode)throw new Error('curl קוד '+r.exitCode);
-    let ab=null;try{ab=await FS().readBinaryFile(f);}finally{try{await FS().remove(f);}catch(e){}}
-    if(!ab||ab.byteLength<500)throw new Error('תשובה ריקה');
-    bufs.push(await ctx.decodeAudioData(ab.slice(0)));
-  }
-  if(bufs.length===1)return bufs[0];
-  // מחברים את המשפטים לקובץ אחד (עם 0.15ש׳ שקט ביניהם)
-  const gap=Math.round(ctx.sampleRate*0.15),len=bufs.reduce((n,b)=>n+b.length,0)+gap*(bufs.length-1);
-  const out=ctx.createBuffer(1,len,ctx.sampleRate),d=out.getChannelData(0);let o=0;
-  for(const b of bufs){d.set(b.getChannelData(0),o);o+=b.length+gap;}
-  return out;
-}
-async function annPrepare(kind,key,atMs){
-  if(ANN.prep[key])return;ANN.prep[key]={busy:true};
-  const rec=annRecFor(kind,atMs);
-  if(rec){
-    try{const x=await annRecBuf(rec,true);
-      ANN.prep[key]={buf:x.buf,dur:x.buf.duration,text:'🎤 '+rec.name+' · '+annBase(x.file),kind,rec:rec.id};try{renderPlaylist();}catch(e){}return;}
-    catch(e){try{logPlay('sys','⚠️ קובץ הקריין "'+rec.name+'" לא נטען — עוברים לקול ה-AI','קריין');}catch(x){}ANN.prep[key]={busy:true};}
-  }
-  const line=annLine(kind,true);if(!line){ANN.prep[key]={none:true};return;}
-  const text=annFill(line,atMs);
-  try{const buf=await annSynth(text);ANN.prep[key]={buf,dur:buf.duration,text,kind};try{renderPlaylist();}catch(e){}}
-  catch(e){ANN.prep[key]={fail:true};
-    try{logPlay('sys','⚠️ קריין ה-AI לא הוקלט ('+String(e&&e.message||e)+') — בדוק חיבור לאינטרנט','קריין AI');}catch(x){}}
-}
-// לרשימת ההשמעה: אורך משוער + תחילת הטקסט
-function annPlanFor(kind,atMs){
-  const c=annCfg();if(kind==='news'?!c.newsOn:!c.adOn)return null;
-  const P=ANN.prep[kind+'|'+atMs];
-  const rec=!P&&annRecFor(kind,atMs);
-  const text=P&&P.text?P.text:(rec?'🎤 '+rec.name+' (הקלטה)':annFill(annLine(kind,true)||'',atMs));if(!text)return null;
-  const dur=P&&P.dur?P.dur:(rec?6:Math.max(2,text.length*0.075/(+c.rate||1)));
-  return{dur,preview:text.length>48?text.slice(0,46)+'…':text};
-}
-function annStop(){
-  try{if(ANN.src){ANN.src.onended=null;ANN.src.stop();}}catch(e){}
-  ANN.src=null;ANN.talking=false;ANN.holdUntil=0;clearTimeout(ANN.holdT);try{applyDuck(.5);}catch(e){}
-}
-function annPlay(P,kind,manual){
-  initGraph();if(ctx.state==='suspended')ctx.resume();
-  annStop();
-  const c=annCfg();
-  ANN.talking=true;applyDuck(.4);
-  const src=ctx.createBufferSource();src.buffer=P.buf;src.connect(masterGain);ANN.src=src;
-  src.onended=()=>{if(ANN.src!==src)return;ANN.src=null;ANN.talking=false;
-    if(kind==='news'&&!manual){ANN.holdUntil=Date.now()+20000;clearTimeout(ANN.holdT);ANN.holdT=setTimeout(()=>{ANN.holdUntil=0;applyDuck(1.2);},20000);applyDuck(.3);}
-    else applyDuck(1.2);};
-  src.start();
-  if(!manual){if(P.rec){const r=(annCfg().rec||[]).find(x=>x.id===P.rec);if(r){r.rot=((r.rot||0)+1)%Math.max(1,r.files.length);save();}}
-    else annLine(kind,false);}   // הנוסח/ההקלטה הבאים בפעם הבאה
-  try{logPlay('sig','🎙 קריין AI: '+P.text,manual?'נסיון ידני':(kind==='news'?'לפני החדשות':'לפני הפרסומות'));}catch(e){}
-  annStatus('🎙 באוויר: "'+P.text+'" ('+P.dur.toFixed(1)+'ש׳'+(P.rec?' · הקלטה':' · קול '+(ANN.engine||''))+')');
-}
-function annOkToTalk(){
-  if(talkOn||window.wxTalking)return false;
-  if(typeof AID!=='undefined'&&AID.mode==='onair')return false;
-  if(!current||current.stream)return false;
-  const k=current.kind||(current.track&&current.track.type);
-  return k==='song'||k==='program'||k==='jingle';
-}
-function annTick(){
-  if(!S||typeof autoOn==='undefined')return;
-  const c=annCfg();
-  if(ANN.talking||ANN.holdUntil){if(typeof AID!=='undefined'&&AID.mode==='onair'){if(ANN.talking){annStop();}else{ANN.holdUntil=0;applyDuck(.5);}}}
-  if(ANN.talking||!autoOn)return;
-  const now=Date.now();
-  // 📰 לפני החדשות
-  if(c.newsOn){
-    let a=null;try{a=aidCfg();}catch(e){}
-    const d=new Date(now);d.setMinutes(0,0,0);const h=d.getTime()+3600000,hd=new Date(h);
-    if(a&&a.on&&a.hours.includes(hd.getHours())&&a.days.includes(hd.getDay())){
-      const key='news|'+h;
-      if(!ANN.done[key]){
-        if(h-now<=150000&&!ANN.prep[key])annPrepare('news',key,h);
-        const P=ANN.prep[key];
-        if(P&&P.buf){
-          const startAt=h-(P.dur+(+c.lead||0))*1000;
-          if(now>=startAt){ANN.done[key]=1;
-            if(now-startAt<=1500&&annOkToTalk())annPlay(P,'news');
-            else try{dlog('sys','🎙 קריין-חדשות דולג',{late:Math.round(now-startAt),kind:current&&current.kind});}catch(e){}}
-        }
-      }
-    }
-  }
-  // 📢 לפני הפרסומות — בסוף השיר שאחריו מתחילה הפסקה
-  if(c.adOn&&current&&current.kind==='song'&&current.track&&isPlaying()&&active&&active!==STRM&&isFinite(active.duration)){
-    const nx=peekNextItem();
-    if(nx&&nx.spot&&!nx.pn&&pending.some(x=>x&&x.spot&&(x.kind==='ad'||x.kind==='sponsor'))){
-      const key='ad|'+current.startedAt;
-      if(!ANN.done[key]){
-        const left=effOut(current.track,false,active.duration)-active.currentTime;
-        const toNews=(()=>{const d=new Date(now);d.setMinutes(0,0,0);return d.getTime()+3600000-now;})();
-        if(left<45&&!ANN.prep[key])annPrepare('ad',key,now);
-        const P=ANN.prep[key];
-        if(P&&P.buf&&left<=P.dur+0.3){ANN.done[key]=1;
-          if(left>=P.dur*0.7&&toNews>(left+30)*1000&&annOkToTalk())annPlay(P,'ad');}
-      }
-    }
-  }
-  // ניקוי מפתחות ישנים
-  if(Object.keys(ANN.prep).length>40){ANN.prep={};}
-  if(Object.keys(ANN.done).length>200){ANN.done={};}
-}
-setInterval(()=>{try{annTick();}catch(e){}},250);
-function annRecRender(){
-  const box=document.getElementById('ann-rec-list');if(!box)return;
-  const L=annCfg().rec||[];
-  box.innerHTML=L.length?L.map(r=>`<div class="card" style="padding:10px;margin-bottom:8px">
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <label class="switch" title="פעיל"><input type="checkbox" ${r.on!==false?'checked':''} onchange="annRecSet('${r.id}','on',this.checked)"><span class="sl"></span></label>
-      <input type="text" value="${esc(r.name||'')}" placeholder="שם הקריין" style="width:130px" onchange="annRecSet('${r.id}','name',this.value)">
-      <span>משעה</span><input type="time" value="${esc(r.from||'00:00')}" onchange="annRecSet('${r.id}','from',this.value)">
-      <span>עד</span><input type="time" value="${esc(r.to||'23:59')}" onchange="annRecSet('${r.id}','to',this.value)">
-      <select onchange="annRecSet('${r.id}','for',this.value)">
-        <option value="news"${r.for==='news'?' selected':''}>לפני החדשות</option>
-        <option value="ad"${r.for==='ad'?' selected':''}>לפני הפרסומות</option>
-        <option value="both"${r.for==='both'?' selected':''}>לפני שניהם</option></select>
-      <button class="btn small" type="button" onclick="annRecUpload('${r.id}')">📁 העלה הקלטות</button>
-      <button class="btn small" type="button" onclick="annRecTest('${r.id}')" ${r.files&&r.files.length?'':'disabled'}>▶ נסה</button>
-      <button class="iconbtn" type="button" title="מחק קריין" onclick="annRecDel('${r.id}')">🗑</button>
-    </div>
-    <div class="hint" style="margin-top:6px">${r.files&&r.files.length?r.files.map((f,i)=>`${i===((r.rot||0)%r.files.length)?'▶ ':''}${esc(annBase(f))} <a href="#" title="הסר" onclick="event.preventDefault();annRecRmFile('${r.id}',${i})">✕</a>`).join(' · '):'⚠️ עוד לא הועלו הקלטות'}</div>
-  </div>`).join(''):'<div class="hint" style="margin-bottom:8px">אין קריינים מוקלטים — כל הקריינות בקול ה-AI.</div>';
-}
-function annRecGet(id){return(annCfg().rec||[]).find(r=>r.id===id);}
-function annRecSet(id,k,v){const r=annRecGet(id);if(!r)return;r[k]=v;ANN.prep={};save();annRecRender();try{renderPlaylist();}catch(e){}}
-function annRecDel(id){const r=annRecGet(id);if(!r||!confirm('למחוק את הקריין "'+r.name+'"? (ההקלטות עצמן נשארות בתיקייה)'))return;
-  annCfg().rec=annCfg().rec.filter(x=>x.id!==id);ANN.prep={};save();annRecRender();}
-function annRecRmFile(id,i){const r=annRecGet(id);if(!r)return;r.files.splice(i,1);r.rot=0;ANN.prep={};save();annRecRender();}
-async function annRecUpload(id){
-  const r=annRecGet(id);if(!r)return;
-  let paths=[];
-  try{paths=await Neutralino.os.showOpenDialog('הקלטות של '+r.name,{multiSelections:true,
-    filters:[{name:'קבצי אודיו',extensions:['mp3','wav','ogg','m4a','aac','flac','opus','wma']}]});}catch(e){}
-  if(!paths||!paths.length)return;
-  // מעתיקים לתיקיית התחנה (מדיה/קריינים/<שם>) — כך ההקלטות לא הולכות לאיבוד אם המקור נמחק
-  const dir=MEDIA_ROOT+'/קריינים/'+String(r.name||'קריין').replace(/[\\/:*?"<>|]/g,'_');
-  try{await FS().createDirectory(MEDIA_ROOT+'/קריינים');}catch(e){}try{await FS().createDirectory(dir);}catch(e){}
-  let n=0;
-  for(const p of paths){const base=p.split(/[\\/]/).pop();if(!AUDIO_RE.test(base))continue;
-    let dst=dir+'/'+base;
-    try{await FS().copy(p,dst,{recursive:false,overwrite:true,skip:false});}catch(e){dst=p;}   // ההעתקה נכשלה — משתמשים במקור
-    if(!r.files.includes(dst)){r.files.push(dst);n++;}}
-  ANN.prep={};save();annRecRender();toast(n?'🎤 נוספו '+n+' הקלטות ל'+r.name:'לא נוספו קבצים');
-}
-async function annRecTest(id){
-  const r=annRecGet(id);if(!r||!r.files.length)return;
-  annStatus('⏳ טוען הקלטה…');
-  try{const x=await annRecBuf(r,true);annPlay({buf:x.buf,dur:x.buf.duration,text:'🎤 '+r.name+' · '+annBase(x.file),rec:r.id},'news',true);}
-  catch(e){annStatus('⚠️ ההקלטה לא נטענה — '+(e&&e.message||e));}
-}
-function annBindUI(){
-  const c=annCfg(),g=id=>document.getElementById(id);if(!g('ann-news-on'))return;
-  g('ann-news-on').checked=!!c.newsOn;g('ann-ad-on').checked=!!c.adOn;
-  g('ann-news-text').value=c.newsText||'';g('ann-ad-text').value=c.adText||'';
-  g('ann-voice').value=c.voice==='m'?'m':'f';g('ann-rate').value=String(c.rate||1);g('ann-lead').value=String(c.lead??0.5);
-  if(g('ann-news-on')._b)return;g('ann-news-on')._b=1;
-  const set=(k,v)=>{const cc=annCfg();cc[k]=v;ANN.prep={};save();try{renderPlaylist();}catch(e){}};
-  g('ann-news-on').onchange=e=>{set('newsOn',e.target.checked);toast(e.target.checked?'🎙 קריין לפני החדשות פעיל':'קריין לפני החדשות כובה');};
-  g('ann-ad-on').onchange=e=>{set('adOn',e.target.checked);toast(e.target.checked?'🎙 קריין לפני הפרסומות פעיל':'קריין לפני הפרסומות כובה');};
-  g('ann-news-text').onchange=e=>{set('newsText',e.target.value);toast('✅ הטקסט נשמר');};
-  g('ann-ad-text').onchange=e=>{set('adText',e.target.value);toast('✅ הטקסט נשמר');};
-  g('ann-voice').onchange=e=>set('voice',e.target.value);
-  g('ann-rate').onchange=e=>set('rate',+e.target.value);
-  g('ann-lead').onchange=e=>set('lead',+e.target.value);
-  const test=async kind=>{
-    const line=annLine(kind,true);if(!line){toast('✍️ כתוב קודם טקסט');return;}
-    const d=new Date();d.setMinutes(0,0,0);
-    const text=annFill(line,kind==='news'?d.getTime()+3600000:Date.now());
-    annStatus('⏳ מקליט את הקריין…');
-    try{const buf=await annSynth(text);annPlay({buf,dur:buf.duration,text},kind,true);}
-    catch(e){annStatus('⚠️ הקול לא נוצר — '+(e&&e.message||e));}
-  };
-  g('ann-test-news').onclick=()=>test('news');g('ann-test-ad').onclick=()=>test('ad');
-  g('ann-rec-add').onclick=()=>{const cc=annCfg();cc.rec=cc.rec||[];
-    cc.rec.push({id:'r'+Date.now().toString(36),name:'קריין '+(cc.rec.length+1),from:'00:00',to:'23:59',for:'news',files:[],on:true,rot:0});
-    save();annRecRender();};
-  annRecRender();
-}
 /* 🕐 תזמון: פעם בשעה נבחרת, בדקה שנבחרה (עם השלמה עד 8 דק׳ אם חדשות באוויר) */
 function wxTick(){
   const w=wxCfg();
@@ -11398,4 +11137,665 @@ async function lnkWatchTick(){
 setInterval(()=>{try{if(typeof S!=='undefined'&&S)lnkWatchTick();}catch(e){}},90000);
 setInterval(()=>{try{if(typeof S==='undefined'||!S)return;const c=lnkCfg();
   if(c.at&&Date.now()-c.at>3*3600000&&!(c.errAt&&Date.now()-c.errAt<30*60000))lnkFetch(false);}catch(e){}},300000);
+</script>
+<script>
+/* ============================================================================
+   🎙 VER 1085: AI Radio Host — שני מגישים וירטואליים (ElevenLabs)
+   מודול נפרד שמדבר עם תוכנת השידור דרך HostBridge (תמונת-מצב + אירועים) ולא מחליף אותה:
+   1. Metadata Listener  — HostBridge.snapshot() + אירוע 'radio:item' בכל פריט שעולה
+   2. Content Generator  — ספריית ביטויים עברית (זכר/נקבה), בלי להמציא שום עובדה
+   3. Scheduler          — קטגוריות, תדירות קבועה/אקראית בטווח, חלונות זמן, עדיפות
+   4. Presenter Manager  — נועה/איתי: הפעלה, אחוזים, החלפה לסירוגין, חלונות לפי שעה
+   5. ElevenLabs         — fetch, ואם הדפדפן חוסם — curl; נסיון חוזר ברקע
+   6. Weather            — Open-Meteo לפי מיקום התחנה (דרום פלורידה), רק נתון טרי
+   7. Audio Queue        — ההקלטה מוכנה *לפני* שנכנסת; נכנסת לתור רק בין שני שירים
+   8. Playback           — פריט 'host' רגיל בנגן: חיתוך-נקי אחרי השיר, נורמליזציה לעוצמת התחנה
+   9. Dashboard          — עמוד "🎙 מגיש AI"
+   10. Logging           — היסטוריה, סטטוס API, שגיאות
+   כלל-ברזל: שום דבר כאן לא עוצר/משהה/משתיק את השידור. אם משהו לא מוכן — פשוט לא נכנס.
+   ========================================================================== */
+var HOST={tracks:{},ready:null,busy:false,force:false,plannedFor:0,lastSeenStart:0,retryAt:0,fails:0,
+  seq:0,wx:null,voices:[],status:{el:{ok:null,msg:'עוד לא נבדק',at:0},wx:{ok:null,msg:'עוד לא נמשך',at:0}},_rT:0};
+
+/* ---------------- הגדרות ---------------- */
+function hostCfg(){
+  const D={on:false,apiKey:'',model:'eleven_v3',fmt:'mp3_44100_128',langCode:false,
+    pres:{f:{on:true,name:'נועה',voice:'21m00Tcm4TlvDq8ikWAM',stability:0.5,similarity:0.75,style:0.35,speed:1},
+          m:{on:true,name:'איתי',voice:'pNInz6obpgDQGcFmaJgB',stability:0.5,similarity:0.75,style:0.25,speed:1}},
+    rotMode:'percent',femalePct:50,windows:[],
+    activeFrom:'06:00',activeTo:'23:59',maxPerHour:6,minSongs:2,length:'auto',lookahead:90,repeatHours:6,boostDb:1,
+    tz:'America/New_York',city:'מיאמי',lat:25.7617,lon:-80.1918,unit:'C',
+    cats:{
+      song:{on:true,min:2,max:3,prio:5,pres:'auto'},
+      artist:{on:true,min:3,max:4,prio:4,pres:'auto'},
+      back:{on:true,min:4,max:6,prio:3,pres:'auto'},
+      time:{on:true,minute:5,prio:8,pres:'auto'},
+      weather:{on:true,hours:'8,13,18',prio:7,pres:'auto'},
+      morning:{on:true,from:'06:00',to:'10:30',everyMin:120,prio:6,pres:'auto'},
+      evening:{on:true,from:'18:00',to:'22:00',everyMin:120,prio:6,pres:'auto'},
+      id:{on:true,everyMin:30,jitter:10,prio:2,pres:'auto'},
+      engage:{on:true,everyMin:50,jitter:15,prio:1,pres:'auto'},
+      special:{on:true,prio:9,pres:'auto'}},
+    specials:[],history:[],st:{catLast:{},catSongs:{},thr:{},timeKey:'',wxKeys:{},used:{},lastPres:'',songsSince:0}};
+  // ⚠ ממלאים חוסרים *במקום* — לעולם לא מחליפים אובייקט קיים (אחרת עדכון דרך הפניה ישנה הולך לאיבוד)
+  const fill=(o,d)=>{for(const k of Object.keys(d))if(o[k]===undefined)o[k]=(d[k]&&typeof d[k]==='object')?JSON.parse(JSON.stringify(d[k])):d[k];return o;};
+  const h=S.host=S.host||{};
+  fill(h,D);
+  for(const p of ['f','m']){h.pres[p]=h.pres[p]||{};fill(h.pres[p],D.pres[p]);}
+  for(const c of Object.keys(D.cats)){h.cats[c]=h.cats[c]||{};fill(h.cats[c],D.cats[c]);}
+  h.st=h.st||{};fill(h.st,D.st);
+  for(const k of ['catLast','catSongs','thr','wxKeys','used'])if(!h.st[k]||typeof h.st[k]!=='object')h.st[k]={};
+  if(!Array.isArray(h.windows))h.windows=[];if(!Array.isArray(h.specials))h.specials=[];if(!Array.isArray(h.history))h.history=[];
+  return h;
+}
+const hostStation=()=>((S.settings&&S.settings.stationName)||'התחנה');
+
+/* ---------------- זמן התחנה (לא של השרת) ---------------- */
+function hostParts(ms){
+  const c=hostCfg();
+  try{
+    const f=new Intl.DateTimeFormat('en-US',{timeZone:c.tz||undefined,hour:'numeric',minute:'numeric',hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric'});
+    const o={};for(const p of f.formatToParts(new Date(ms)))o[p.type]=p.value;
+    return{h:(+o.hour)%24,m:+o.minute,day:o.year+'-'+o.month+'-'+o.day};
+  }catch(e){const d=new Date(ms);return{h:d.getHours(),m:d.getMinutes(),day:d.toDateString()};}
+}
+const hostMinOf=v=>{const p=String(v||'0:0').split(':');return(+p[0]||0)*60+(+p[1]||0);};
+function hostInWin(mm,from,to){const f=hostMinOf(from),t=hostMinOf(to);return f<=t?(mm>=f&&mm<=t):(mm>=f||mm<=t);}
+
+/* ---------------- מספרים ושעה בעברית ---------------- */
+const HE_F=['אפס','אחת','שתיים','שלוש','ארבע','חמש','שש','שבע','שמונה','תשע','עשר','אחת עשרה','שתים עשרה','שלוש עשרה','ארבע עשרה','חמש עשרה','שש עשרה','שבע עשרה','שמונה עשרה','תשע עשרה'];
+const HE_T={20:'עשרים',30:'שלושים',40:'ארבעים',50:'חמישים',60:'שישים',70:'שבעים',80:'שמונים',90:'תשעים'};
+function heNumF(n){
+  n=Math.round(n);if(n<0)return'מינוס '+heNumF(-n);
+  if(n<20)return HE_F[n];
+  if(n>=100){const r=n-100;return r?'מאה ו'+heNumF(r):'מאה';}
+  const t=Math.floor(n/10)*10,u=n%10;return u?HE_T[t]+' ו'+HE_F[u]:HE_T[t];
+}
+function heTime(h,m){
+  const H=x=>{x=((x%12)+12)%12;return x===0?'שתים עשרה':HE_F[x];};
+  const nh=(h+1)%24;let s;
+  if(m===0)s=H(h);else if(m===15)s=H(h)+' ורבע';else if(m===30)s=H(h)+' וחצי';
+  else if(m===45)s='רבע ל'+H(nh);else if(m===50)s='עשרה ל'+H(nh);else if(m===55)s='חמישה ל'+H(nh);
+  else if(m%5===0)s=H(h)+' ו'+heNumF(m);else s=H(h)+' ו'+heNumF(m)+' דקות';
+  const hh=m>=45?nh:h;
+  const part=hh>=5&&hh<12?'בבוקר':hh>=12&&hh<15?'בצהריים':hh>=15&&hh<18?'אחר הצהריים':hh>=18&&hh<22?'בערב':'בלילה';
+  return{text:s,part};
+}
+
+/* ---------------- 1. Metadata Listener ---------------- */
+// שם-קובץ שנראה כמו קוד (AUD-20261006-WA0001) הוא לא שם שיר — לא מקריינים אותו
+function hostClean(s){
+  s=String(s||'').replace(/\.(mp3|wav|m4a|flac|ogg|aac|wma|opus)$/i,'')
+    .replace(/[\[(](official|lyrics?|video|audio|hd|hq|clip|קליפ|רשמי|מילים)[^\])]*[\])]/gi,'')
+    .replace(/\s{2,}/g,' ').trim();
+  if(!s||s.length>60)return null;
+  if(/\d{4,}/.test(s)||/^(aud|track|audio|rec|voice|wa)[-_ \d]/i.test(s))return null;
+  if(!/[א-תa-z]/i.test(s))return null;
+  return s;
+}
+const HostBridge={
+  snapshot(){
+    const cur=typeof current!=='undefined'?current:null,el=typeof active!=='undefined'?active:null;
+    const t=cur&&cur.track;
+    const dur=el&&isFinite(el.duration)&&el.duration>0?el.duration:((t&&t.duration)||0);
+    const pos=el&&cur&&!cur.stream?el.currentTime:0;
+    const nx=typeof peekNextItem==='function'?peekNextItem():null;
+    const nt=nx&&nx.trackId?trk(nx.trackId):null;
+    const onair=typeof AID!=='undefined'&&AID.mode==='onair';
+    let kind=null;if(cur)kind=cur.stream?'news':(cur.kind||(t&&t.type));
+    return{
+      kind,trackId:t?t.id:null,
+      title:t?hostClean(t.name):null,artist:t&&t.artist?hostClean(t.artist):null,album:t&&t.album?t.album:null,
+      duration:dur,startedAt:cur?cur.startedAt:0,position:pos,
+      remaining:t&&dur?Math.max(0,effOut(t,false,dur)-pos):null,
+      next:nt?{id:nt.id,kind:nx.kind||nt.type,title:hostClean(nt.name),artist:nt.artist?hostClean(nt.artist):null,duration:nt.duration||0}:null,
+      status:(typeof isPlaying==='function'&&isPlaying())?'playing':((typeof userPaused!=='undefined'&&userPaused)?'paused':'stopped'),
+      newsOnAir:onair,spotsPending:pending.some(x=>x&&x.spot),jinglePending:pending.some(x=>x&&x.kind==='jingle'),
+      autoOn:typeof autoOn!=='undefined'&&autoOn};
+  }
+};
+window.HostBridge=HostBridge;
+
+/* ---------------- 2. ספריית הביטויים ----------------
+   {זכר|נקבה} = לפי המגיש/ה · {title} {artist} {prevTitle} {prevArtist} {station} {name}
+   {time} {part} {temp} {deg} {cond} {city}. תבנית שחסר לה נתון — לא נבחרת. */
+const HP={
+  open:['ממשיכים ב{station}','אתם עם {station}','{station} איתכם, וממשיכים','ממשיכים ברצף של מוזיקה טובה','ותודה שאתם איתנו',
+    'איזה כיף שאתם כאן איתנו','חברים, ממשיכים','שלום לכל מי שמאזין לנו עכשיו','ולמי שרק הצטרף — ברוכים הבאים ל{station}','יאללה, ממשיכים',
+    '{אני שמח|אני שמחה} שאתם כאן','{station}, ואנחנו ממשיכים','אל תזוזו, ממשיכים','ממשיכים לנגן בשבילכם','עוד רגע של מוזיקה טובה',
+    'אתם מאזינים ל{station}','המוזיקה ממשיכה ב{station}','כמה טוב שאתם איתנו','שלום שלום, ממשיכים','{station}, והמוזיקה לא עוצרת',
+    'נשארים ביחד','ממשיכים במסע המוזיקלי','מוזיקה טובה, חברה טובה — ממשיכים','{אני כאן|אני כאן} איתכם, וממשיכים','תודה שבחרתם בנו'],
+  self:['כאן {name}','איתכם {name}','{name} כאן איתכם','שלום, {אני|אני} {name}','{name} {ממשיך|ממשיכה} איתכם','עם {name}, ב{station}',
+    '{name} ב{station}','מדבר אליכם {name}|מדברת אליכם {name}'],
+  song:['ועכשיו — {artist}, עם {title}','הנה {title}, בביצוע של {artist}','{artist} — {title}','השיר הבא: {title}, של {artist}',
+    'מגיע אלינו עכשיו {title}, של {artist}','ובשבילכם עכשיו: {artist}, עם {title}','בואו נשמע את {artist} — {title}','עכשיו בשידור: {title}, {artist}',
+    '{אני משאיר|אני משאירה} אתכם עם {artist}, והשיר {title}','תגבירו קצת — {artist}, {title}','ממשיכים עם {artist}, והשיר {title}',
+    'והנה: {title}. {artist}','הבמה עכשיו של {artist}, עם {title}','{title} — {artist}, רק בשבילכם','בואו נמשיך עם {title}, של {artist}',
+    'מתנה קטנה בשבילכם: {artist}, עם {title}','ועכשיו, {title}. בביצוע {artist}','שימו לב לשיר הבא — {artist}, {title}',
+    'המוזיקה ממשיכה עם {artist}, ו{title}','יאללה — {artist}, {title}','מוכנים? {artist}, עם {title}','{artist} כאן איתנו, עם {title}',
+    'הנה זה בא — {title}, {artist}','ועכשיו תורו של השיר {title}, של {artist}','ובהמשך הדרך — {artist}, עם {title}','{title}, של {artist}. תהנו',
+    'שיר טוב לדרך: {title}, {artist}','ממשיכים ברצף — {artist}, {title}','בשבילכם, {artist} — {title}','וכאן מתחיל {title}, של {artist}'],
+  songT:['ועכשיו — {title}','השיר הבא: {title}','הנה {title}','ממשיכים עם {title}','עכשיו בשידור: {title}','בואו נשמע את {title}',
+    'מוכנים? {title}','ובשבילכם — {title}','הנה זה בא: {title}','תגבירו קצת — {title}','{title}. תהנו','ממשיכים ברצף — {title}'],
+  artist:['בואו נקבל את {artist}, עם {title}','{artist}! והשיר — {title}','והבמה ל{artist}: {title}','זמן ל{artist} — {title}',
+    '{artist} בשידור עכשיו, עם {title}','ועכשיו קצת {artist}: {title}','מי שאוהב את {artist} — זה הרגע: {title}','רגע של {artist}, עם {title}',
+    '{artist}, ו{title} — תהנו','הקשיבו טוב — {artist}, {title}','בואו נעשה מקום ל{artist}: {title}','ועכשיו, באהבה — {artist}, {title}',
+    'מוזיקה של {artist}, והשיר {title}'],
+  back:['זה היה {prevArtist}, עם {prevTitle}','שמענו את {prevTitle}, של {prevArtist}','{prevArtist}, {prevTitle} — זה מה ששמענו עכשיו',
+    '{prevTitle}, של {prevArtist}, היה איתנו','רק עכשיו שמענו את {prevArtist}, עם {prevTitle}','תודה ל{prevArtist} על {prevTitle}',
+    'אז זה היה {prevTitle}, בביצוע {prevArtist}','{prevArtist} ו{prevTitle} — איזה שיר','לפני רגע: {prevArtist}, {prevTitle}'],
+  backT:['זה היה {prevTitle}','שמענו את {prevTitle}','אז זה היה {prevTitle}','לפני רגע שמענו את {prevTitle}'],
+  time:['השעה {time} {part}','השעה עכשיו {time} {part}','מבט לשעון: {time} {part}','השעון מראה {time} {part}','רק שתדעו — השעה {time} {part}',
+    'עדכון שעה: {time} {part}','השעה ב{city}: {time} {part}','{time} {part}, ואתם עם {station}','שעה טובה — {time} {part}'],
+  weather:['מזג האוויר ב{city}: {cond}, {temp} {deg}','בחוץ עכשיו {temp} {deg} ב{city}, {cond}','עדכון מזג אוויר: ב{city} {cond}, ו{temp} {deg}',
+    'ב{city} כרגע {temp} {deg}, {cond}','מה בחוץ? {cond}, {temp} {deg} ב{city}','מזג האוויר עכשיו: {temp} {deg}, {cond}, ב{city}',
+    'למי שיוצא החוצה — ב{city} {temp} {deg}, {cond}','{temp} {deg} ב{city}, ו{cond}','ומה עם מזג האוויר? ב{city} {cond}, {temp} {deg}'],
+  morning:['בוקר טוב לכל המאזינים','בוקר טוב, {station} מתעוררת איתכם','{אני מאחל|אני מאחלת} לכם בוקר נפלא','בוקר אור לכולם','בוקר של מוזיקה טובה',
+    'מי שבדרך — סעו בזהירות, ובוקר טוב','קפה ביד? מעולה. בוקר טוב','בוקר טוב, איזה כיף להתחיל איתכם את היום','בוקר טוב לכל מי שכבר ער',
+    'שיהיה לכם יום מצוין','בוקר טוב וברוכים הבאים ל{station}','מתחילים את הבוקר עם מוזיקה טובה','בוקר טוב! שיהיה יום מלא באור'],
+  evening:['ערב טוב לכל המאזינים','ערב נעים, {station} איתכם','{אני מאחל|אני מאחלת} לכם ערב רגוע','מי שכבר בבית — תרגישו בנוח, ממשיכים',
+    'ערב של מוזיקה טובה','ערב טוב, ותודה שאתם איתנו','מסיימים את היום ביחד — ערב טוב','ערב טוב מ{station}','שיהיה לכם ערב מקסים',
+    'ערב טוב, הנה עוד קצת מוזיקה טובה לסיום היום'],
+  id:['אתם מאזינים ל{station}','{station} — המוזיקה הישראלית שלכם','כאן {station}','{station}, איתכם כל היום','{station} — קצת ישראל, איפה שאתם',
+    'זה {station}, ואתם בחברה טובה','{station}. ממשיכים','אתם עם {station}, התחנה שלכם','{station} — הבית של המוזיקה הישראלית',
+    'הקשבה נעימה עם {station}','{station}, מוזיקה ישראלית בלב'],
+  engage:['תשאירו אותנו דלוקים','ספרו לחברים שאנחנו כאן','אם אתם נהנים — תישארו איתנו','תודה שבחרתם להאזין לנו','שתפו את התחנה עם מי שאתם אוהבים',
+    'כל רגע איתכם שווה','תודה שאתם חלק מהמשפחה של {station}','מקשיבים בעבודה, בבית או באוטו? כיף שאתם פה','הרדיו דלוק? מצוין',
+    '{אני מקווה|אני מקווה} שאתם נהנים','תודה שאתם איתנו — זה הכי חשוב לנו','תמשיכו להיות איתנו, יש עוד הרבה מוזיקה טובה בדרך']
+};
+// מספר הביטויים בספרייה (למסך)
+const HP_COUNT=Object.values(HP).reduce((a,l)=>a+l.length,0);
+
+function hostFill(tpl,v,pk){
+  // תבנית עם "|" בשורש (בלי סוגריים) = שתי גרסאות זכר|נקבה
+  if(tpl.replace(/\{[^{}]*\}/g,'').includes('|')){const p=tpl.split('|');tpl=pk==='f'?p[1]:p[0];}
+  tpl=tpl.replace(/\{([^{}|]*)\|([^{}]*)\}/g,(_,m,f)=>pk==='f'?f:m);
+  let miss=false;
+  const out=tpl.replace(/\{(\w+)\}/g,(_,k)=>{const x=v[k];if(x===null||x===undefined||x==='')miss=true;return x==null?'':String(x);});
+  return miss?null:out.replace(/\s{2,}/g,' ').trim();
+}
+function hostSim(a,b){
+  const A=new Set(String(a).split(/[\s,.—:!?]+/).filter(Boolean)),B=new Set(String(b).split(/[\s,.—:!?]+/).filter(Boolean));
+  if(!A.size||!B.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;return n/Math.max(A.size,B.size);
+}
+// בוחרים תבנית שלא נאמרה בזמן האחרון (ואם הכל נאמר — את הישנה ביותר)
+function hostPick(cat,v,pk,usedOut){
+  const c=hostCfg(),U=c.st.used,win=(+c.repeatHours||6)*3600000,now=Date.now();
+  const L=(HP[cat]||[]).map((tpl,i)=>({tpl,key:cat+':'+i})).map(x=>({...x,txt:hostFill(x.tpl,v,pk)})).filter(x=>x.txt);
+  if(!L.length)return null;
+  const fresh=L.filter(x=>!(U[x.key]&&now-U[x.key]<win));
+  let pool=fresh.length?fresh:[...L].sort((a,b)=>(U[a.key]||0)-(U[b.key]||0)).slice(0,Math.max(1,Math.ceil(L.length/4)));
+  const x=pool[Math.floor(Math.random()*pool.length)];
+  usedOut.push(x.key);return x.txt;
+}
+
+/* ---------------- 6. מזג אוויר (Open-Meteo) ---------------- */
+const HOST_WMO={0:'שמיים בהירים',1:'בהיר ברובו',2:'מעונן חלקית',3:'מעונן',45:'ערפל',48:'ערפל',51:'טפטוף קל',53:'טפטוף',55:'טפטוף חזק',
+  56:'טפטוף קפוא',57:'טפטוף קפוא',61:'גשם קל',63:'גשם',65:'גשם חזק',66:'גשם קפוא',67:'גשם קפוא',71:'שלג קל',73:'שלג',75:'שלג כבד',77:'שלג',
+  80:'ממטרים קלים',81:'ממטרים',82:'ממטרים חזקים',85:'ממטרי שלג',86:'ממטרי שלג',95:'סופות רעמים',96:'סופות רעמים וברד',99:'סופות רעמים וברד'};
+async function hostWxFetch(){
+  const c=hostCfg();
+  const url='https://api.open-meteo.com/v1/forecast?latitude='+(+c.lat)+'&longitude='+(+c.lon)
+    +'&current=temperature_2m,weather_code&temperature_unit='+(c.unit==='F'?'fahrenheit':'celsius')+'&timezone=auto';
+  try{
+    let j=null;
+    try{const r=await fetch(url,{cache:'no-store'});if(r.ok)j=await r.json();}catch(e){}
+    if(!j&&window.Neutralino&&Neutralino.os){const r=await Neutralino.os.execCommand('curl -s -m 15 "'+url+'"');try{j=JSON.parse(String(r&&r.stdOut||''));}catch(e){}}
+    const cur=j&&j.current;
+    if(!cur||cur.temperature_2m==null||cur.weather_code==null)throw new Error('אין נתון עדכני מהשרת');
+    const obs=Date.parse(cur.time+'Z')-((j.utc_offset_seconds||0)*1000);
+    HOST.wx={temp:Math.round(cur.temperature_2m),code:cur.weather_code,cond:HOST_WMO[cur.weather_code]||null,obs:isFinite(obs)?obs:Date.now(),fetched:Date.now()};
+    hostSetStatus('wx',true,heNumF(HOST.wx.temp)+' · '+(HOST.wx.cond||'?')+' · '+c.city);
+  }catch(e){hostSetStatus('wx',false,String(e&&e.message||e));}
+}
+// מזג אוויר רק כשהנתון טרי (נמשך בשעה וחצי האחרונה, תצפית עד 3 שעות)
+function hostWxFresh(){const w=HOST.wx;return!!(w&&w.cond&&Date.now()-w.fetched<90*60000&&Date.now()-w.obs<3*3600000);}
+
+/* ---------------- 3. Scheduler ---------------- */
+const HOST_SONGCATS=['song','artist','back'];
+function hostThr(cat){
+  const c=hostCfg(),st=c.st,k=c.cats[cat];
+  if(st.thr[cat]==null){
+    if(HOST_SONGCATS.includes(cat)){const a=Math.max(1,+k.min||1),b=Math.max(a,+k.max||a);st.thr[cat]=a+Math.floor(Math.random()*(b-a+1));}
+    else{const e=Math.max(1,+k.everyMin||30),j=Math.max(0,+k.jitter||0);st.thr[cat]=Math.max(1,e+Math.round((Math.random()*2-1)*j));}
+  }
+  return st.thr[cat];
+}
+function hostDue(snap,playAt){
+  const c=hostCfg(),st=c.st,now=Date.now(),P=hostParts(playAt),mm=P.h*60+P.m,due=[];
+  const since=cat=>(now-(st.catLast[cat]||0))/60000;
+  for(const cat of Object.keys(c.cats)){
+    const k=c.cats[cat];if(!k.on)continue;
+    if(HOST_SONGCATS.includes(cat)){if((st.catSongs[cat]||0)>=hostThr(cat))due.push(cat);continue;}
+    if(cat==='time'){if(P.m>=(+k.minute||0)&&st.timeKey!==P.day+'|'+P.h)due.push(cat);continue;}
+    if(cat==='weather'){const hrs=String(k.hours||'').split(/[,\s]+/).map(Number).filter(x=>x>=0&&x<24);
+      if(hrs.includes(P.h)&&!st.wxKeys[P.day+'|'+P.h]&&hostWxFresh())due.push(cat);continue;}
+    if(cat==='morning'||cat==='evening'){if(hostInWin(mm,k.from,k.to)&&since(cat)>=(+k.everyMin||120))due.push(cat);continue;}
+    if(cat==='id'||cat==='engage'){if(since(cat)>=hostThr(cat))due.push(cat);continue;}
+    if(cat==='special'){if(hostSpecialDue(mm).length)due.push(cat);continue;}
+  }
+  return due.sort((a,b)=>(+c.cats[b].prio||0)-(+c.cats[a].prio||0));
+}
+function hostSpecialDue(mm){
+  const c=hostCfg(),now=Date.now();
+  return(c.specials||[]).filter(x=>x&&x.on!==false&&String(x.text||'').trim()&&hostInWin(mm,x.from||'00:00',x.to||'23:59')
+    &&(now-(x.last||0))/60000>=(+x.everyMin||60));
+}
+function hostPresFor(catPres){
+  const c=hostCfg(),av=['f','m'].filter(k=>c.pres[k].on&&String(c.pres[k].voice||'').trim());
+  if(!av.length)return null;
+  if((catPres==='f'||catPres==='m')&&av.includes(catPres))return catPres;
+  const P=hostParts(Date.now()),mm=P.h*60+P.m;
+  for(const w of c.windows||[])if(w&&(w.pres==='f'||w.pres==='m')&&hostInWin(mm,w.from,w.to)&&av.includes(w.pres))return w.pres;
+  if(av.length===1)return av[0];
+  if(c.rotMode==='alternate')return c.st.lastPres==='f'?'m':'f';
+  return Math.random()*100<(+c.femalePct||0)?'f':'m';
+}
+// חלון-שעות, תקרה לשעה, מספר שירים מינימלי, וקרבה לחדשות
+function hostGate(snap,force){
+  const c=hostCfg(),P=hostParts(Date.now()),mm=P.h*60+P.m;
+  if(!force&&!hostInWin(mm,c.activeFrom,c.activeTo))return'מחוץ לשעות הפעילות';
+  const hr=c.history.filter(h=>(h.status==='aired'||h.status==='queued'||h.status==='ready')&&Date.now()-h.at<3600000).length;
+  if(!force&&hr>=(+c.maxPerHour||6))return'הגענו לתקרה של '+c.maxPerHour+' הכרזות בשעה';
+  if(!force&&(c.st.songsSince||0)<(+c.minSongs||0))return'עוד '+((+c.minSongs||0)-(c.st.songsSince||0))+' שירים עד ההכרזה הבאה';
+  // לא נכנסים כשהחדשות של השעה העגולה עומדות להתחיל
+  try{const a=aidCfg();if(a&&a.on){const d=new Date();d.setMinutes(0,0,0);const toH=(d.getTime()+3600000-Date.now())/1000;
+    if(toH<(snap.remaining||0)+45)return'חדשות בשעה העגולה — לא נכנסים לפניהן';}}catch(e){}
+  return null;
+}
+function hostPlan(snap,force){
+  const c=hostCfg();
+  const g=hostGate(snap,force);if(g){HOST.why=g;return null;}
+  const playAt=Date.now()+Math.max(0,snap.remaining||0)*1000;
+  let due=hostDue(snap,playAt);
+  if(force&&!due.length)due=snap.next&&snap.next.title?['song']:['id'];
+  if(!due.length){HOST.why='אין קטגוריה שהגיע תורה';return null;}
+  // אורך: לפי הזמן שנשאר עד החדשות + ההגדרה
+  let len=c.length;
+  if(len==='auto'){
+    const d=new Date();d.setMinutes(0,0,0);const toH=(d.getTime()+3600000-playAt)/60000;
+    const r=Math.random();len=toH<5?'short':r<0.3?'short':r<0.8?'medium':'long';
+  }
+  const pres=hostPresFor(c.cats[due[0]].pres);if(!pres){HOST.why='אין מגיש/ה פעיל/ה עם Voice ID';return null;}
+  return{due,len,pres,playAt};
+}
+
+/* ---------------- 2b. הרכבת ההכרזה ---------------- */
+function hostCompose(plan,snap){
+  const c=hostCfg(),pk=plan.pres,used=[],cats=[];
+  const tm=hostParts(plan.playAt),T=heTime(tm.h,tm.m);
+  const nx=snap.next||{};
+  const v={station:hostStation(),name:c.pres[pk].name,title:nx.title,artist:nx.artist,prevTitle:snap.title,prevArtist:snap.artist,
+    time:T.text,part:T.part,city:c.city,deg:c.unit==='F'?'מעלות פרנהייט':'מעלות',
+    temp:HOST.wx?heNumF(HOST.wx.temp):null,cond:HOST.wx?HOST.wx.cond:null};
+  const max=plan.len==='short'?1:plan.len==='medium'?2:4;
+  const due=plan.due;
+  // עוגן: הצגת השיר הבא (או אמן) — תמיד בסוף, כדי שיוביל לשיר
+  let anchor=null,anchorCat=null;
+  if(due.includes('artist')&&v.artist&&v.title){anchor=hostPick('artist',v,pk,used);anchorCat='artist';}
+  if(!anchor&&(due.includes('song')||due.includes('artist'))&&v.title){
+    anchor=hostPick(v.artist?'song':'songT',v,pk,used);anchorCat=due.includes('song')?'song':'artist';}
+  const info=[];
+  const greet=due.find(x=>x==='morning'||x==='evening');
+  for(const cat of due){
+    if(cat===anchorCat||HOST_SONGCATS.includes(cat)&&cat!=='back')continue;
+    if(cat==='evening'&&greet==='morning')continue;
+    info.push(cat);
+  }
+  const segs=[];
+  const room=()=>max-segs.length-(anchor?1:0);
+  if(greet&&room()>0){const x=hostPick(greet,v,pk,used);if(x){segs.push(x);cats.push(greet);}}
+  if(plan.len!=='short'&&room()>1&&Math.random()<0.35){const x=hostPick('self',v,pk,used);if(x)segs.push(x);}
+  for(const cat of info){
+    if(room()<=0)break;
+    if(cat===greet)continue;
+    let x=null;
+    if(cat==='back')x=hostPick(v.prevArtist&&v.prevTitle?'back':'backT',v,pk,used);
+    else if(cat==='weather'){if(hostWxFresh())x=hostPick('weather',v,pk,used);}
+    else if(cat==='special'){const P=hostParts(plan.playAt);const sp=hostSpecialDue(P.h*60+P.m)[0];
+      if(sp){x=hostFill(String(sp.text).trim(),v,pk)||String(sp.text).trim();plan.special=sp.id;}}
+    else x=hostPick(cat,v,pk,used);
+    if(x){segs.push(x);cats.push(cat);}
+  }
+  if(!anchor&&!segs.length)return null;
+  if(!anchor&&plan.len!=='short'&&room()>0&&Math.random()<0.5){const x=hostPick('open',v,pk,used);if(x)segs.unshift(x);}
+  if(anchor){segs.push(anchor);cats.push(anchorCat);}
+  let text=segs.map(s=>s.replace(/[.\s]+$/,'')).join('. ')+'.';
+  // נגד-חזרה: טקסט דומה מדי לאחד מ-30 האחרונים → מנסים שוב (עד 4 פעמים)
+  const recent=c.history.slice(0,30).map(h=>h.text);
+  if(recent.some(r=>hostSim(r,text)>0.85)&&(plan._try||0)<4){plan._try=(plan._try||0)+1;return hostCompose(plan,snap);}
+  plan.used=used;plan.cats=cats;
+  return text;
+}
+
+/* ---------------- 5. ElevenLabs ---------------- */
+function hostSetStatus(k,ok,msg){HOST.status[k]={ok,msg:String(msg||''),at:Date.now()};hostRenderSoon();}
+function hostErrMsg(t){try{const j=JSON.parse(t);const d=j.detail;return String(typeof d==='string'?d:(d&&(d.message||d.status))||JSON.stringify(j)).slice(0,200);}catch(e){return String(t||'').slice(0,200);}}
+async function hostTmp(){let d=null;try{d=await mtTmpDir();}catch(e){}return d||String(BASE).replace(/\\/g,'/');}
+async function hostCurl(args,outFile){
+  const r=await Neutralino.os.execCommand('curl -s -m 60 '+args+' -o "'+outFile+'" -w "%{http_code}"');
+  const code=parseInt(String(r&&r.stdOut||'').trim().slice(-3),10)||0;
+  if(!code&&r&&r.exitCode)throw new Error('curl נכשל (קוד '+r.exitCode+')');
+  let ab=null;try{ab=await FS().readBinaryFile(outFile);}catch(e){}
+  try{await FS().remove(outFile);}catch(e){}
+  return{code,ab};
+}
+async function hostElPost(url,body,key){
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify(body)});
+    if(r.ok){const ab=await r.arrayBuffer();if(ab.byteLength>800)return ab;throw Object.assign(new Error('ElevenLabs החזיר קובץ ריק'),{status:200});}
+    const t=await r.text().catch(()=>'');throw Object.assign(new Error('ElevenLabs '+r.status+': '+hostErrMsg(t)),{status:r.status});
+  }catch(e){if(e.status)throw e;}   // רק כשל-רשת/חסימת-דפדפן ממשיך ל-curl
+  if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין חיבור ל-ElevenLabs (הדפדפן חסם ואין curl)');
+  const dir=await hostTmp(),id=Date.now()+'-'+Math.random().toString(36).slice(2,7),bf=dir+'/host-req-'+id+'.json',of=dir+'/host-out-'+id+'.mp3';
+  await FS().writeFile(bf,JSON.stringify(body));
+  try{
+    const{code,ab}=await hostCurl('-X POST "'+url+'" -H "xi-api-key: '+String(key).replace(/[^\w-]/g,'')+'" -H "Content-Type: application/json" -H "Accept: audio/mpeg" --data-binary "@'+bf+'"',of);
+    if(code!==200){let m='';try{m=new TextDecoder().decode(ab||new ArrayBuffer(0));}catch(e){}throw Object.assign(new Error('ElevenLabs '+code+': '+hostErrMsg(m)),{status:code});}
+    if(!ab||ab.byteLength<800)throw new Error('ElevenLabs החזיר קובץ ריק');
+    return ab;
+  }finally{try{await FS().remove(bf);}catch(e){}}
+}
+async function hostTTS(text,pk){
+  const c=hostCfg(),P=c.pres[pk];
+  if(!String(c.apiKey||'').trim())throw new Error('חסר מפתח API של ElevenLabs');
+  if(!String(P.voice||'').trim())throw new Error('חסר Voice ID ל'+P.name);
+  const url='https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(String(P.voice).trim())+'?output_format='+encodeURIComponent(c.fmt||'mp3_44100_128');
+  let stab=+P.stability;if(c.model==='eleven_v3')stab=[0,0.5,1].reduce((a,b)=>Math.abs(b-stab)<Math.abs(a-stab)?b:a);
+  const full={text,model_id:c.model,voice_settings:{stability:stab,similarity_boost:+P.similarity,style:+P.style,use_speaker_boost:true,speed:+P.speed||1}};
+  if(c.langCode)full.language_code='he';
+  try{return await hostElPost(url,full,c.apiKey.trim());}
+  catch(e){
+    // שדה אופציונלי שהמודל לא מקבל → נסיון נוסף בבקשה מינימלית
+    if(e.status>=400&&e.status<500&&e.status!==401&&e.status!==429){
+      try{dlog('sys','🎙 ElevenLabs דחה הגדרות — נסיון מינימלי',{status:e.status,msg:e.message});}catch(x){}
+      return await hostElPost(url,{text,model_id:c.model},c.apiKey.trim());
+    }
+    throw e;
+  }
+}
+async function hostLoadVoices(){
+  const c=hostCfg();if(!String(c.apiKey||'').trim()){toast('🔑 הדבק קודם מפתח API');return;}
+  hostSetStatus('el',null,'בודק חיבור…');
+  let j=null,err='';
+  try{const r=await fetch('https://api.elevenlabs.io/v1/voices',{headers:{'xi-api-key':c.apiKey.trim()}});
+    if(r.ok)j=await r.json();else err='ElevenLabs '+r.status+': '+hostErrMsg(await r.text());}catch(e){err='';}
+  if(!j&&!err&&window.Neutralino&&Neutralino.os){
+    try{const{code,ab}=await hostCurl('"https://api.elevenlabs.io/v1/voices" -H "xi-api-key: '+c.apiKey.trim().replace(/[^\w-]/g,'')+'"',(await hostTmp())+'/host-voices-'+Date.now()+'.json');
+      const t=new TextDecoder().decode(ab||new ArrayBuffer(0));if(code===200)j=JSON.parse(t);else err='ElevenLabs '+code+': '+hostErrMsg(t);}catch(e){err=String(e.message||e);}}
+  if(!j){hostSetStatus('el',false,err||'אין חיבור');return;}
+  HOST.voices=(j.voices||[]).map(v=>({id:v.voice_id,name:v.name,g:(v.labels&&v.labels.gender)||''}));
+  hostSetStatus('el',true,'מחובר · '+HOST.voices.length+' קולות בחשבון');
+  hostRenderUI();
+}
+
+/* ---------------- 7. Audio Queue ---------------- */
+function hostGainDb(buf){
+  const d=buf.getChannelData(0),blk=Math.max(1,Math.floor(buf.sampleRate*.4)),en=[];
+  for(let s=0;s+blk<=d.length;s+=blk){let x=0;for(let i=s;i<s+blk;i+=4)x+=d[i]*d[i];en.push(x/(blk/4));}
+  const TH=Math.pow(10,-45/10);let act=en.filter(e=>e>TH);if(!act.length)act=en.length?en:[1e-6];
+  const db=10*Math.log10(act.reduce((a,b)=>a+b,0)/act.length+1e-12);
+  return Math.round(Math.max(-12,Math.min(12,NORM_TARGET-db))*10)/10;
+}
+function hostMakeTrack(ab,buf,meta){
+  const id='host_'+(++HOST.seq)+'_'+Date.now().toString(36);
+  const url=URL.createObjectURL(new Blob([ab],{type:'audio/mpeg'}));
+  const d=+buf.duration.toFixed(2);
+  const t={id,type:'host',name:'🎙 '+meta.presName+': '+(meta.text.length>80?meta.text.slice(0,78)+'…':meta.text),artist:'',
+    file:'host://'+id,hostUrl:url,duration:d,gainDb:hostGainDb(buf)+(+hostCfg().boostDb||0),anaV:3,cueIn:0,cueOut:d,cueOutSoft:d,hostMeta:meta};
+  HOST.tracks[id]=t;
+  // ניקוי הקלטות ישנות מהזיכרון (חוץ ממה שבתור/באוויר)
+  const keep=new Set(pending.map(x=>x&&x.trackId));if(current&&current.track)keep.add(current.track.id);
+  const ids=Object.keys(HOST.tracks);
+  for(const k of ids.slice(0,Math.max(0,ids.length-25)))if(!keep.has(k)){try{URL.revokeObjectURL(HOST.tracks[k].hostUrl);}catch(e){}delete HOST.tracks[k];}
+  return t;
+}
+function hostHist(e){
+  const c=hostCfg();const h=Object.assign({id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),at:Date.now()},e);
+  c.history.unshift(h);if(c.history.length>150)c.history.length=150;hostRenderSoon();return h;
+}
+async function hostGenerate(plan,snap,opt){
+  const c=hostCfg();
+  HOST.busy=true;
+  const text=hostCompose(plan,snap);
+  if(!text){HOST.busy=false;HOST.why='אין מה להגיד (חסרים נתונים)';return;}
+  const h=hostHist({pres:plan.pres,cats:plan.cats||[],text,status:'generating',len:plan.len});
+  try{
+    const ab=await hostTTS(text,plan.pres);
+    initGraph();
+    const buf=await ctx.decodeAudioData(ab.slice(0));
+    const t=hostMakeTrack(ab,buf,{presName:c.pres[plan.pres].name,pres:plan.pres,cats:plan.cats||[],text,histId:h.id,used:plan.used||[],special:plan.special||null});
+    h.dur=+buf.duration.toFixed(1);h.trackId=t.id;
+    HOST.fails=0;hostSetStatus('el',true,'הוקלט בהצלחה ('+h.dur+'ש׳)');
+    try{logPlay('info','🎙 מגיש AI — הוקלט: '+text,c.pres[plan.pres].name);}catch(e){}
+    if(opt&&opt.preview){h.status='preview';hostPreviewPlay(t);}
+    else{h.status='ready';HOST.ready={t,forStart:snap.startedAt,nextId:snap.next&&snap.next.id,h};}
+  }catch(e){
+    h.status='error';h.note=String(e&&e.message||e);
+    HOST.fails++;HOST.retryAt=Date.now()+Math.min(300000,15000*Math.pow(2,HOST.fails-1));   // נסיון חוזר ברקע — בהדרגה
+    hostSetStatus('el',false,h.note);
+    try{logPlay('sys','⚠️ מגיש AI: ההקלטה נכשלה — '+h.note+' (המוזיקה ממשיכה כרגיל)','ElevenLabs');}catch(x){}
+  }finally{HOST.busy=false;save();hostRenderSoon();}
+}
+function hostDiscard(why){
+  const R=HOST.ready;if(!R)return;HOST.ready=null;
+  R.h.status='discarded';R.h.note=why;
+  try{logPlay('info','🎙 מגיש AI — לא שודר: '+why,'');}catch(e){}
+  save();hostRenderSoon();
+}
+// 8. נכנסים לתור רק בין שני שירים: ~15 שניות לפני סוף השיר (לפני שהמיקס לשיר הבא מתחיל)
+function hostTryInsert(snap){
+  const R=HOST.ready;
+  if(snap.startedAt!==R.forStart)return hostDiscard('השיר התחלף לפני שההכרזה נכנסה');
+  if(snap.newsOnAir||snap.spotsPending)return hostDiscard('פרסומות/חדשות בדרך — לא קוטעים');
+  if(!snap.next||snap.next.kind!=='song'||snap.next.id!==R.nextId)return hostDiscard('השיר הבא השתנה');
+  if(snap.remaining==null)return;
+  if(snap.remaining<=15&&snap.remaining>=1){
+    pending.unshift({trackId:R.t.id,kind:'host',src:'🎙 מגיש AI',host:true});
+    R.h.status='queued';HOST.ready=null;
+    try{renderQueue();}catch(e){}save();hostRenderSoon();
+  }else if(snap.remaining<1)hostDiscard('לא הספיק להיכנס לפני סוף השיר');
+}
+// עלה פריט חדש לאוויר: סופרים שירים / מסמנים הכרזה ששודרה
+function hostOnItemStart(snap){
+  const c=hostCfg(),st=c.st,t=snap.trackId&&trk(snap.trackId);
+  try{window.dispatchEvent(new CustomEvent('radio:item',{detail:snap}));}catch(e){}
+  if(snap.kind==='song'){st.songsSince=(st.songsSince||0)+1;for(const k of HOST_SONGCATS)st.catSongs[k]=(st.catSongs[k]||0)+1;return;}
+  if(!(t&&t.type==='host'&&t.hostMeta))return;
+  const m=t.hostMeta,now=Date.now(),P=hostParts(now);
+  const h=c.history.find(x=>x.id===m.histId);if(h){h.status='aired';h.airedAt=now;}
+  st.songsSince=0;st.lastPres=m.pres;
+  for(const cat of m.cats){
+    st.catLast[cat]=now;
+    if(HOST_SONGCATS.includes(cat)){st.catSongs[cat]=0;delete st.thr[cat];}
+    if(cat==='id'||cat==='engage')delete st.thr[cat];
+    if(cat==='time')st.timeKey=P.day+'|'+P.h;
+    if(cat==='weather')st.wxKeys[P.day+'|'+P.h]=1;
+  }
+  if(m.special){const sp=c.specials.find(x=>x.id===m.special);if(sp)sp.last=now;}
+  for(const k of m.used||[])st.used[k]=now;
+  const lim=now-48*3600000;for(const k of Object.keys(st.used))if(st.used[k]<lim)delete st.used[k];
+  for(const k of Object.keys(st.wxKeys).slice(0,-30))delete st.wxKeys[k];
+  save();hostRenderSoon();
+}
+function hostPreviewPlay(t){
+  try{if(HOST._pv){HOST._pv.pause();}}catch(e){}
+  const a=new Audio(t.hostUrl);HOST._pv=a;a.play().catch(()=>{});
+}
+
+/* ---------------- הדופק ---------------- */
+function hostTick(){
+  if(typeof S==='undefined'||!S)return;
+  const c=hostCfg(),snap=HostBridge.snapshot();
+  if(snap.startedAt&&snap.startedAt!==HOST.lastSeenStart){HOST.lastSeenStart=snap.startedAt;try{hostOnItemStart(snap);}catch(e){console.warn('host item',e);}}
+  if(!c.on||!snap.autoOn)return;
+  if(HOST.ready)return hostTryInsert(snap);
+  if(HOST.busy||Date.now()<HOST.retryAt)return;
+  if(snap.kind!=='song'||snap.status!=='playing'||snap.newsOnAir||snap.spotsPending){HOST.why=snap.newsOnAir?'חדשות באוויר':snap.spotsPending?'פרסומות בתור':'ממתין לשיר';return;}
+  if(!snap.next||snap.next.kind!=='song'){HOST.why='הפריט הבא אינו שיר';return;}
+  if(snap.remaining==null||snap.remaining<16)return;
+  if(!HOST.force&&snap.remaining>(+c.lookahead||90))return;
+  if(HOST.plannedFor===snap.startedAt&&!HOST.force)return;
+  HOST.plannedFor=snap.startedAt;
+  const force=HOST.force;HOST.force=false;
+  const plan=hostPlan(snap,force);
+  if(!plan){hostRenderSoon();return;}
+  hostGenerate(plan,snap);
+}
+setInterval(()=>{try{hostTick();}catch(e){console.warn('host',e);}},500);
+// מזג אוויר: נמשך כשהמגיש פעיל והנתון בן יותר מ-30 דק׳ (נסיון לכל היותר כל 10 דק׳)
+setInterval(()=>{try{if(typeof S==='undefined'||!S)return;const c=hostCfg();if(!c.on||!c.cats.weather.on)return;
+  if(HOST.wx&&Date.now()-HOST.wx.fetched<30*60000)return;if(Date.now()-(HOST._wxTry||0)<10*60000)return;
+  HOST._wxTry=Date.now();hostWxFetch();}catch(e){}},5000);
+
+/* ---------------- 9. לוח הבקרה ---------------- */
+function hostRenderSoon(){clearTimeout(HOST._rT);HOST._rT=setTimeout(()=>{try{const s=document.getElementById('sec-host');if(s&&s.classList.contains('active'))hostRenderLive();}catch(e){}},150);}
+const HOST_CAT_HE={song:'🎵 הצגת השיר הבא',artist:'🎤 הצגת האמן',back:'⏮ מה ששמענו',time:'🕐 שעה',weather:'🌤 מזג אוויר',
+  morning:'🌅 ברכת בוקר',evening:'🌙 ברכת ערב',id:'📻 זיהוי תחנה',engage:'💬 פנייה למאזינים',special:'⭐ הודעות מיוחדות'};
+const HOST_ST_HE={generating:'⏳ מקליט',ready:'✅ מוכן',queued:'📋 בתור',aired:'📡 שודר',discarded:'⏭ לא שודר',error:'⚠️ שגיאה',preview:'🎧 תצוגה'};
+function hostSetPath(path,val){
+  const c=hostCfg(),ks=path.split('.');let o=c;
+  for(let i=0;i<ks.length-1;i++){o=o[ks[i]];if(o==null)return;}
+  o[ks[ks.length-1]]=val;
+  if(/^cats\.\w+\.(min|max|everyMin|jitter)$/.test(path))delete c.st.thr[ks[1]];
+  save();
+}
+function hostInp(p,v,type,extra){
+  const val=v==null?'':v;
+  if(type==='check')return`<label class="switch"><input type="checkbox" data-hp="${p}" ${v?'checked':''}><span class="sl"></span></label>`;
+  if(type==='range')return`<input type="range" data-hp="${p}" data-num="1" value="${val}" ${extra||''} style="width:120px"> <b data-hv="${p}">${val}</b>`;
+  if(type==='num')return`<input type="number" data-hp="${p}" data-num="1" value="${val}" ${extra||''} style="width:80px">`;
+  return`<input type="${type||'text'}" data-hp="${p}" value="${esc(String(val))}" ${extra||''}>`;
+}
+function hostSel(p,v,opts){return`<select data-hp="${p}">${opts.map(([k,n])=>`<option value="${k}"${String(v)===String(k)?' selected':''}>${n}</option>`).join('')}</select>`;}
+function hostPresCard(k){
+  const c=hostCfg(),P=c.pres[k];
+  return`<div class="card"><h3 style="display:flex;align-items:center;gap:8px">${k==='f'?'👩 מגישה':'👨 מגיש'} — ${esc(P.name)} <span style="margin-inline-start:auto">${hostInp('pres.'+k+'.on',P.on,'check')}</span></h3>
+    <div class="setrow"><div class="lbl">שם (נאמר בשידור)</div>${hostInp('pres.'+k+'.name',P.name,'text','style="width:140px"')}</div>
+    <div class="setrow"><div class="lbl">Voice ID<small>מזהה הקול בחשבון ElevenLabs — אפשר לבחור מהרשימה אחרי "בדוק חיבור"</small></div>${hostInp('pres.'+k+'.voice',P.voice,'text','list="host-voices" style="width:230px;direction:ltr"')}</div>
+    <div class="setrow"><div class="lbl">יציבות (Stability)<small>נמוך = יותר רגש וגיוון · גבוה = יציב ואחיד</small></div>${hostInp('pres.'+k+'.stability',P.stability,'range','min="0" max="1" step="0.05"')}</div>
+    <div class="setrow"><div class="lbl">דמיון לקול (Similarity)</div>${hostInp('pres.'+k+'.similarity',P.similarity,'range','min="0" max="1" step="0.05"')}</div>
+    <div class="setrow"><div class="lbl">סגנון (Style)<small>כמה "רדיו" ודרמטי</small></div>${hostInp('pres.'+k+'.style',P.style,'range','min="0" max="1" step="0.05"')}</div>
+    <div class="setrow"><div class="lbl">מהירות דיבור</div>${hostInp('pres.'+k+'.speed',P.speed,'range','min="0.7" max="1.2" step="0.05"')}</div>
+    <div class="setrow"><div class="lbl"></div><button class="btn" type="button" onclick="hostSample('${k}')">🎧 שמע דוגמה</button></div></div>`;
+}
+function hostRenderUI(){
+  const root=document.getElementById('host-root');if(!root||!S)return;
+  const c=hostCfg(),K=c.cats;
+  const catRow=(cat,params)=>`<tr><td>${HOST_CAT_HE[cat]}</td><td>${hostInp('cats.'+cat+'.on',K[cat].on,'check')}</td><td>${params}</td>
+    <td>${hostInp('cats.'+cat+'.prio',K[cat].prio,'num','min="0" max="10"')}</td>
+    <td>${hostSel('cats.'+cat+'.pres',K[cat].pres,[['auto','לפי החלוקה'],['f','👩 '+c.pres.f.name],['m','👨 '+c.pres.m.name]])}</td></tr>`;
+  const songP=cat=>`כל ${hostInp('cats.'+cat+'.min',K[cat].min,'num','min="1" max="20"')} עד ${hostInp('cats.'+cat+'.max',K[cat].max,'num','min="1" max="20"')} שירים`;
+  const minP=cat=>`כל ${hostInp('cats.'+cat+'.everyMin',K[cat].everyMin,'num','min="5" max="600"')} דק׳ ± ${hostInp('cats.'+cat+'.jitter',K[cat].jitter,'num','min="0" max="120"')}`;
+  const winP=cat=>`${hostInp('cats.'+cat+'.from',K[cat].from,'time')}–${hostInp('cats.'+cat+'.to',K[cat].to,'time')} · לכל היותר כל ${hostInp('cats.'+cat+'.everyMin',K[cat].everyMin,'num','min="10" max="600"')} דק׳`;
+  root.innerHTML=`
+  <datalist id="host-voices">${HOST.voices.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}${v.g?' ('+esc(v.g)+')':''}</option>`).join('')}</datalist>
+  <div class="card" id="host-live"></div>
+  <div class="card"><h3>🔑 ElevenLabs</h3>
+    <div class="setrow"><div class="lbl">מפתח API<small>נשמר רק במחשב הזה (בקובץ ההגדרות של התוכנה)</small></div>${hostInp('apiKey',c.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
+    <div class="setrow"><div class="lbl">מודל<small>לעברית: Eleven v3. אם החשבון לא תומך — נסה מודל אחר; השגיאה המדויקת תופיע למעלה</small></div>${hostSel('model',c.model,[['eleven_v3','Eleven v3 (מומלץ לעברית)'],['eleven_multilingual_v2','Multilingual v2'],['eleven_flash_v2_5','Flash v2.5 (מהיר)'],['eleven_turbo_v2_5','Turbo v2.5']])}</div>
+    <div class="setrow"><div class="lbl">איכות קובץ</div>${hostSel('fmt',c.fmt,[['mp3_44100_128','MP3 44.1kHz 128k (תואם לשידור)'],['mp3_44100_192','MP3 44.1kHz 192k'],['mp3_22050_32','MP3 22kHz 32k (חסכוני)']])}</div>
+    <div class="setrow"><div class="lbl">לשלוח language_code=he<small>מסייע למודלים שתומכים בו; אם ElevenLabs דוחה — התוכנה מנסה שוב בלעדיו</small></div>${hostInp('langCode',c.langCode,'check')}</div>
+    <div class="setrow"><div class="lbl"></div><button class="btn" type="button" onclick="hostLoadVoices()">🔌 בדוק חיבור וטען קולות</button></div></div>
+  <div class="host-grid">${hostPresCard('f')}${hostPresCard('m')}</div>
+  <div class="card"><h3>🔀 חלוקה בין המגישים</h3>
+    <div class="setrow"><div class="lbl">שיטה</div>${hostSel('rotMode',c.rotMode,[['percent','לפי אחוזים'],['alternate','לסירוגין (אחד-אחת)']])}</div>
+    <div class="setrow"><div class="lbl">אחוז ${esc(c.pres.f.name)} (השאר — ${esc(c.pres.m.name)})</div>${hostInp('femalePct',c.femalePct,'range','min="0" max="100" step="5"')}</div>
+    <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:6px">חלונות לפי שעה<small>בתוך חלון — רק המגיש/ה שנבחר/ה. מחוץ לחלונות — לפי השיטה שלמעלה</small></div>
+      ${c.windows.map((w,i)=>`<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">${hostInp('windows.'+i+'.from',w.from,'time')} עד ${hostInp('windows.'+i+'.to',w.to,'time')}
+        ${hostSel('windows.'+i+'.pres',w.pres,[['f','👩 '+c.pres.f.name],['m','👨 '+c.pres.m.name]])}<button class="iconbtn" type="button" onclick="hostListDel('windows',${i})">🗑</button></div>`).join('')}
+      <button class="btn small" type="button" onclick="hostListAdd('windows',{from:'06:00',to:'12:00',pres:'f'})">➕ הוסף חלון</button></div></div>
+  <div class="card"><h3>⏱ תזמון כללי</h3>
+    <div class="setrow"><div class="lbl">שעות פעילות</div><div>${hostInp('activeFrom',c.activeFrom,'time')} עד ${hostInp('activeTo',c.activeTo,'time')}</div></div>
+    <div class="setrow"><div class="lbl">מקסימום הכרזות בשעה</div>${hostInp('maxPerHour',c.maxPerHour,'num','min="1" max="30"')}</div>
+    <div class="setrow"><div class="lbl">מינימום שירים בין הכרזות</div>${hostInp('minSongs',c.minSongs,'num','min="0" max="20"')}</div>
+    <div class="setrow"><div class="lbl">אורך הכרזה<small>אוטומטי = לפי הזמן עד החדשות + גיוון</small></div>${hostSel('length',c.length,[['auto','אוטומטי'],['short','קצר'],['medium','בינוני'],['long','ארוך']])}</div>
+    <div class="setrow"><div class="lbl">להקליט מראש — שניות לפני סוף השיר<small>זמן להכנת הקול לפני שהשיר נגמר</small></div>${hostInp('lookahead',c.lookahead,'num','min="30" max="240"')}</div>
+    <div class="setrow"><div class="lbl">לא לחזור על אותו ביטוי במשך (שעות)</div>${hostInp('repeatHours',c.repeatHours,'num','min="1" max="48"')}</div>
+    <div class="setrow"><div class="lbl">הגברת הקול מעל המוזיקה (dB)<small>אחרי איזון לעוצמת התחנה</small></div>${hostInp('boostDb',c.boostDb,'num','min="-6" max="6" step="0.5"')}</div></div>
+  <div class="card"><h3>📋 סוגי הכרזות</h3>
+    <table class="lib-tbl"><thead><tr><th>סוג</th><th>פעיל</th><th>תדירות / חלון</th><th>עדיפות</th><th>מי מגיש</th></tr></thead><tbody>
+    ${catRow('song',songP('song'))}${catRow('artist',songP('artist'))}${catRow('back',songP('back'))}
+    ${catRow('time','פעם בשעה, בשיר שאחרי דקה '+hostInp('cats.time.minute',K.time.minute,'num','min="0" max="59"'))}
+    ${catRow('weather','בשעות: '+hostInp('cats.weather.hours',K.weather.hours,'text','style="width:110px;direction:ltr" placeholder="8,13,18"'))}
+    ${catRow('morning',winP('morning'))}${catRow('evening',winP('evening'))}
+    ${catRow('id',minP('id'))}${catRow('engage',minP('engage'))}${catRow('special','לפי הרשימה למטה')}
+    </tbody></table>
+    <div class="hint" style="margin-top:6px">בספרייה ${HP_COUNT} ביטויים בזכר ובנקבה, שמשתלבים לאלפי הכרזות שונות. שמות שירים ואמנים נלקחים רק מהקובץ — אם חסרים, לא ממציאים.</div></div>
+  <div class="card"><h3>🌤 מיקום התחנה ומזג אוויר</h3>
+    <div class="setrow"><div class="lbl">עיר (כפי שתיאמר)</div>${hostInp('city',c.city,'text','style="width:160px"')}</div>
+    <div class="setrow"><div class="lbl">קו רוחב / אורך</div><div>${hostInp('lat',c.lat,'num','step="0.0001" style="width:110px"')} ${hostInp('lon',c.lon,'num','step="0.0001" style="width:110px"')}</div></div>
+    <div class="setrow"><div class="lbl">יחידות</div>${hostSel('unit',c.unit,[['C','צלזיוס'],['F','פרנהייט']])}</div>
+    <div class="setrow"><div class="lbl">אזור זמן של התחנה<small>השעה בהכרזות נלקחת מכאן, לא מהשעון של המחשב</small></div>${hostSel('tz',c.tz,[['America/New_York','דרום פלורידה / ניו יורק'],['America/Chicago','שיקגו'],['America/Denver','דנוור'],['America/Los_Angeles','לוס אנג׳לס'],['Asia/Jerusalem','ישראל'],['Europe/London','לונדון']])}</div>
+    <div class="setrow"><div class="lbl"></div><button class="btn" type="button" onclick="hostWxFetch()">🔄 משוך מזג אוויר עכשיו</button></div></div>
+  <div class="card"><h3>⭐ הודעות מיוחדות</h3>
+    ${c.specials.map((x,i)=>`<div class="card" style="padding:10px;margin-bottom:8px">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${hostInp('specials.'+i+'.on',x.on!==false,'check')}
+        ${hostInp('specials.'+i+'.from',x.from||'00:00','time')} עד ${hostInp('specials.'+i+'.to',x.to||'23:59','time')}
+        · כל ${hostInp('specials.'+i+'.everyMin',x.everyMin||60,'num','min="10" max="1440"')} דק׳
+        <button class="iconbtn" type="button" onclick="hostListDel('specials',${i})">🗑</button></div>
+      <textarea data-hp="specials.${i}.text" rows="2" style="width:100%;margin-top:6px" placeholder="למשל: מחר בערב — מסיבת חנוכה בקהילה. אפשר לכתוב {station}">${esc(x.text||'')}</textarea></div>`).join('')}
+    <button class="btn small" type="button" onclick="hostListAdd('specials',{id:'sp'+Date.now().toString(36),on:true,text:'',from:'08:00',to:'20:00',everyMin:120})">➕ הוסף הודעה</button></div>
+  <div class="card"><h3>📜 היסטוריית הכרזות</h3><div id="host-hist"></div></div>`;
+  if(!root._b){root._b=1;
+    const onCh=e=>{const el=e.target.closest('[data-hp]');if(!el)return;
+      let v=el.type==='checkbox'?el.checked:el.value;if(el.dataset.num)v=+v;
+      hostSetPath(el.dataset.hp,v);
+      const hv=root.querySelector('[data-hv="'+el.dataset.hp+'"]');if(hv)hv.textContent=v;
+      if(e.type==='change'&&/^(pres\.\w\.name|rotMode)$/.test(el.dataset.hp))hostRenderUI();
+      if(e.type==='change'&&el.dataset.hp==='on')toast(v?'🎙 מגיש AI פעיל':'מגיש AI כובה');
+      hostRenderLive();};
+    root.addEventListener('change',onCh);root.addEventListener('input',e=>{if(e.target.type==='range')onCh(e);});
+  }
+  hostRenderLive();
+}
+function hostListAdd(k,o){const c=hostCfg();c[k].push(o);save();hostRenderUI();}
+function hostListDel(k,i){const c=hostCfg();c[k].splice(i,1);save();hostRenderUI();}
+function hostRenderLive(){
+  const c=hostCfg(),box=document.getElementById('host-live');if(!box)return;
+  const s=HostBridge.snapshot(),E=HOST.status.el,W=HOST.status.wx;
+  const pill=(ok,txt)=>`<span class="pill" style="background:${ok===true?'rgba(48,164,108,.15)':ok===false?'rgba(229,72,77,.15)':'rgba(128,128,128,.15)'}">${txt}</span>`;
+  const R=HOST.ready;
+  box.innerHTML=`<h3 style="display:flex;align-items:center;gap:8px">🎙 מגיש AI <span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center">${c.on?'פעיל':'כבוי'} ${hostInp('on',c.on,'check')}</span></h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      ${pill(E.ok,'ElevenLabs: '+esc(E.msg||'—'))}${pill(W.ok,'מזג אוויר: '+esc(W.msg||'—')+(HOST.wx?' · לפני '+Math.round((Date.now()-HOST.wx.fetched)/60000)+' דק׳':''))}</div>
+    <div class="hint" style="line-height:1.8">
+      ▶ באוויר: <b>${s.kind?esc((s.kind==='song'?'🎵 ':'')+(s.title||'—')+(s.artist?' · '+s.artist:'')):'—'}</b>${s.remaining!=null?' · נותרו '+Math.round(s.remaining)+'ש׳':''}<br>
+      ⏭ הבא: <b>${s.next?esc((s.next.title||'(שם לא ידוע — לא יוצג)')+(s.next.artist?' · '+s.next.artist:'')):'—'}</b><br>
+      🎙 מצב: ${R?'✅ הכרזה מוכנה, תיכנס בסוף השיר: "'+esc(R.h.text)+'"':HOST.busy?'⏳ מקליט…':esc(HOST.why||'ממתין')}
+      · שירים מאז ההכרזה האחרונה: ${c.st.songsSince||0}${HOST.retryAt>Date.now()?' · נסיון חוזר בעוד '+Math.round((HOST.retryAt-Date.now())/1000)+'ש׳':''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn primary" type="button" onclick="hostForce()">🎙 צור הכרזה עכשיו (תשודר בין השירים)</button>
+      <button class="btn" type="button" onclick="hostPreviewNow()">🎧 צור ושמע תצוגה מקדימה (לא לשידור)</button></div>`;
+  const hb=document.getElementById('host-hist');
+  if(hb)hb.innerHTML=c.history.length?`<table class="lib-tbl"><thead><tr><th>שעה</th><th>מגיש</th><th>סוג</th><th>טקסט</th><th>משך</th><th>מצב</th><th></th></tr></thead><tbody>${
+    c.history.slice(0,80).map(h=>{const d=new Date(h.at),t=h.trackId&&HOST.tracks[h.trackId];
+      return`<tr><td style="white-space:nowrap">${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}</td><td>${h.pres==='f'?'👩':'👨'} ${esc((c.pres[h.pres]||{}).name||'')}</td>
+      <td style="font-size:12px">${(h.cats||[]).map(x=>(HOST_CAT_HE[x]||x).split(' ')[0]).join(' ')}</td><td>${esc(h.text||'')}${h.note?`<br><small style="color:var(--muted)">${esc(h.note)}</small>`:''}</td>
+      <td>${h.dur?h.dur+'ש׳':''}</td><td style="white-space:nowrap">${HOST_ST_HE[h.status]||h.status}</td>
+      <td>${t?`<button class="iconbtn" type="button" title="האזן" onclick="hostPreviewPlay(HOST.tracks['${t.id}'])">▶</button>`:''}</td></tr>`;}).join('')}</tbody></table>`
+    :'<div class="empty">עוד לא נוצרו הכרזות</div>';
+}
+function hostForce(){
+  const c=hostCfg();if(!c.on){toast('🎙 הפעל קודם את המגיש (המתג למעלה)');return;}
+  if(HOST.ready){toast('✅ כבר יש הכרזה מוכנה — היא תיכנס בסוף השיר');return;}
+  HOST.force=true;HOST.plannedFor=0;toast('🎙 ההכרזה תוקלט עכשיו ותיכנס בסוף השיר שבאוויר (אם הבא בתור הוא שיר)');
+}
+function hostPreviewNow(){
+  const s=HostBridge.snapshot();
+  const plan={due:['song','time'],len:'medium',pres:hostPresFor('auto')||'f',playAt:Date.now()};
+  if(!s.next){s.next={id:null,kind:'song',title:'שיר לדוגמה',artist:'אמן לדוגמה'};}
+  hostGenerate(plan,s,{preview:true});
+}
+function hostSample(k){
+  const c=hostCfg(),P=c.pres[k];
+  const text=hostFill(k==='f'?'שלום, כאן {name} ב{station}. {אני שמח|אני שמחה} להיות איתכם — ועכשיו, מוזיקה טובה.':'שלום, כאן {name} ב{station}. {אני שמח|אני שמחה} להיות איתכם — ועכשיו, מוזיקה טובה.',{name:P.name,station:hostStation()},k);
+  const h=hostHist({pres:k,cats:[],text,status:'generating'});
+  hostTTS(text,k).then(async ab=>{initGraph();const buf=await ctx.decodeAudioData(ab.slice(0));
+    const t=hostMakeTrack(ab,buf,{presName:P.name,pres:k,cats:[],text,histId:h.id});h.trackId=t.id;h.dur=+buf.duration.toFixed(1);h.status='preview';
+    hostSetStatus('el',true,'הוקלט בהצלחה');hostPreviewPlay(t);save();hostRenderSoon();})
+  .catch(e=>{h.status='error';h.note=String(e&&e.message||e);hostSetStatus('el',false,h.note);save();hostRenderSoon();});
+}
+setInterval(()=>{try{const s=document.getElementById('sec-host');if(s&&s.classList.contains('active'))hostRenderLive();}catch(e){}},2000);
+
 </script>
