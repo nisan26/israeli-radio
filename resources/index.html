@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1090', APP_BUILD='2026-11-29';
+const APP_VER='VER 1091', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11485,8 +11485,9 @@ const HOST_LLM_SYS=`אתה כותב טקסטים קצרים לקריינות ח�
 6. גוון: אל תחזור על פתיחות, מבנים או ביטויים מההכרזות האחרונות שמופיעות ברשימה.
 7. כסה את סוגי התוכן שהתבקשו, בסדר טבעי, והקפד על האורך שהתבקש.
 8. שם התחנה — בדיוק כפי שכתוב.
-9. כתוב לאוזן ולא לעין: משפטים קצרים, פיסוק שמכתיב נשימות והטעמות (פסיק, נקודה, מקף, סימן קריאה), קצב של שדרן אמיתי. אל תפתח כל פעם באותה צורה (למשל לא תמיד "ערב טוב"), והימנע מקלישאות של פרסומת.`;
-const HOST_LLM_CATS={song:'הצגת השיר הבא',artist:'הצגת האמן של השיר הבא',back:'התייחסות קצרה לשיר שהסתיים עכשיו',time:'השעה',weather:'מזג האוויר',
+9. כתוב לאוזן ולא לעין: משפטים קצרים, פיסוק שמכתיב נשימות והטעמות (פסיק, נקודה, מקף, סימן קריאה), קצב של שדרן אמיתי. אל תפתח כל פעם באותה צורה (למשל לא תמיד "ערב טוב"), והימנע מקלישאות של פרסומת.
+10. אל תציג את עצמך בשמך ואל תזכיר מגיש/ה אחר/ת — אלא אם בסוגי התוכן התבקשה "הצגה עצמית". המאזינים כבר יודעים מי מדבר.`;
+const HOST_LLM_CATS={self:'הצגה עצמית קצרה בשם',song:'הצגת השיר הבא',artist:'הצגת האמן של השיר הבא',back:'התייחסות קצרה לשיר שהסתיים עכשיו',time:'השעה',weather:'מזג האוויר',
   morning:'ברכת בוקר',evening:'ברכת ערב',id:'זיהוי התחנה',engage:'פנייה חמה למאזינים',special:'הודעה מיוחדת'};
 const hostTagsOn=()=>{const c=hostCfg();return c.tags!==false&&/v3/i.test(String(c.model||''));};
 function hostLLMOn(){const c=hostCfg();return!!(c.llm&&c.llm.on&&hostKeyClean(c.llm.apiKey));}
@@ -11532,7 +11533,7 @@ async function hostLLMWrite(plan,snap){
   const user=['מגיש/ה: '+P.name+' — '+(plan.pres==='f'?'אישה: דברי בלשון נקבה':'גבר: דבר בלשון זכר'),
     'תחנה: '+hostStation(),'מיקום הקהל: '+c.city,
     'אורך: '+(HOST_LEN_HE[plan.len]||HOST_LEN_HE.medium),
-    'סוגי התוכן לכלול (לפי הסדר): '+cats.map(x=>HOST_LLM_CATS[x]||x).join(', '),
+    'סוגי התוכן לכלול (לפי הסדר): '+[...(plan.len!=='short'&&Math.random()<0.2?['self']:[]),...cats].map(x=>HOST_LLM_CATS[x]||x).join(', '),
     'עובדות:',...(facts.length?facts.map(f=>'- '+f):['- (אין עובדות נוספות)']),
     ...(recent.length?['','הכרזות אחרונות (לא לחזור על הניסוחים שלהן):',...recent]:[]),
     ...(hostTagsOn()?['','תגיות הבעה: מותר להוסיף 1 עד 3 תגיות הבעה של ElevenLabs v3 — מילה או שתיים באנגלית בסוגריים מרובעים, לפני המשפט שהן משפיעות עליו, למשל [warmly] [excited] [cheerful] [softly] [smiling] [laughs softly]. רק כשהן משרתות את הטון, בלי להגזים.']:[]),
@@ -11562,6 +11563,11 @@ async function hostLLMWrite(plan,snap){
 }
 async function hostLLMSample(){
   const c=hostCfg();if(!hostKeyClean(c.llm.apiKey)){toast('🔑 הדבק קודם מפתח Anthropic');return;}
+  if(HOST._llmBusy){toast('⏳ Claude עוד כותב — רגע…');return;}HOST._llmBusy=true;
+  try{await hostLLMSample2();}finally{HOST._llmBusy=false;hostRenderSoon();}
+}
+async function hostLLMSample2(){
+  const c=hostCfg();
   const s=HostBridge.snapshot();
   if(!s.next||!s.next.title)s.next={id:null,kind:'song',title:'מיליון עננים',artist:'עידן רייכל'};
   const plan={len:'medium',pres:hostPresFor('auto')||'f',playAt:Date.now(),cats:['evening','time','song'].filter(x=>x!=='evening'||hostParts(Date.now()).h>=17)};
@@ -11889,6 +11895,9 @@ function hostRenderUI(){
   root.innerHTML=`
   <datalist id="host-voices">${HOST.voices.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}${v.g?' ('+esc(v.g)+')':''}</option>`).join('')}</datalist>
   <div class="card" id="host-live"></div>
+  <div class="card"><h3>📻 שם התחנה</h3>
+    <div class="setrow"><div class="lbl">כך המגישים יגידו אותו בשידור<small>למשל: "רדיו 107.7", "קול ישראל בפלורידה". אותו שם מופיע בכל התוכנה.</small></div>
+      <input type="text" id="host-station" value="${esc(S.settings.stationName||'')}" style="width:240px" onchange="S.settings.stationName=this.value.trim()||'התחנה';save();try{bindSettings();}catch(e){}hostRenderUI();toast('✅ שם התחנה נשמר')"></div></div>
   <div class="card"><h3>🔑 ElevenLabs</h3>
     <div class="setrow"><div class="lbl">מפתח API<small>מתחיל ב-<b>sk_</b>. יוצרים ב-ElevenLabs: Developers ← API Keys ← Create API Key, ומעתיקים מיד (מוצג פעם אחת בלבד). "Key ID" שמופיע ברשימה — הוא <b>לא</b> המפתח. נשמר רק במחשב הזה.</small></div>${hostInp('apiKey',c.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
     <div class="setrow"><div class="lbl"><small>${c.apiKey?('🔎 המפתח השמור מתחיל ב: <b dir="ltr">'+esc(hostKeyClean(c.apiKey).slice(0,6))+'…</b> · '+hostKeyClean(c.apiKey).length+' תווים'+(/^sk_/i.test(hostKeyClean(c.apiKey))?' ✅':' — ⚠️ מפתח אמיתי מתחיל ב-sk_')):'עוד לא הוזן מפתח'}</small></div></div>
@@ -11907,7 +11916,7 @@ function hostRenderUI(){
     <div class="setrow"><div class="lbl">מודל<small>Opus — הכי איכותי · Sonnet — מאוזן · Haiku — הכי זול</small></div>${hostSel('llm.model',c.llm.model,[['claude-opus-5-5','Claude Opus 5.5 (מומלץ)'],['claude-sonnet-5-5','Claude Sonnet 5.5'],['claude-haiku-5-5','Claude Haiku 5.5 (חסכוני)']])}</div>
     <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:6px">אופי התחנה והקהל<small>Claude כותב בהתאם — טון, קהל, אווירה (לא עובדות)</small></div>
       <textarea data-hp="llm.style" rows="2" style="width:100%">${esc(c.llm.style||'')}</textarea></div>
-    <div class="setrow"><div class="lbl"><small>קריאות היום: ${c.llm.day===hostParts(Date.now()).day?(c.llm.calls||0):0}</small></div><button class="btn" type="button" onclick="hostLLMSample()">✍️ כתוב טקסט לדוגמה (בלי קול)</button></div></div>
+    <div class="setrow"><div class="lbl"><small>קריאות היום: ${c.llm.day===hostParts(Date.now()).day?(c.llm.calls||0):0}</small></div><button class="btn" type="button" onclick="hostLLMSample()" ${HOST._llmBusy?'disabled':''}>${HOST._llmBusy?'⏳ כותב…':'✍️ כתוב טקסט לדוגמה (בלי קול)'}</button></div></div>
   <div class="host-grid">${hostPresCard('f')}${hostPresCard('m')}</div>
   <div class="card"><h3>🔀 חלוקה בין המגישים</h3>
     <div class="setrow"><div class="lbl">שיטה</div>${hostSel('rotMode',c.rotMode,[['percent','לפי אחוזים'],['alternate','לסירוגין (אחד-אחת)']])}</div>
@@ -11967,7 +11976,8 @@ function hostRenderLive(){
   const s=HostBridge.snapshot(),E=HOST.status.el,W=HOST.status.wx;
   const pill=(ok,txt)=>`<span class="pill" style="background:${ok===true?'rgba(48,164,108,.15)':ok===false?'rgba(229,72,77,.15)':'rgba(128,128,128,.15)'}">${txt}</span>`;
   const R=HOST.ready;
-  box.innerHTML=`<h3 style="display:flex;align-items:center;gap:8px">🎙 מגיש AI <span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center">${c.on?'פעיל':'כבוי'} ${hostInp('on',c.on,'check')}</span></h3>
+  const stDef=!S.settings.stationName||/^תחנת הרדיו שלי$|^תחנת רדיו$/.test(String(S.settings.stationName).trim());
+  box.innerHTML=`${stDef?'<div style="background:rgba(229,72,77,.12);border:1px solid #e5484d;border-radius:10px;padding:8px 12px;margin-bottom:10px">⚠️ שם התחנה עדיין "תחנת הרדיו שלי" — כך המגישים אומרים אותו בשידור. כתוב את השם האמיתי בשדה "שם התחנה" למטה.</div>':''}<h3 style="display:flex;align-items:center;gap:8px">🎙 מגיש AI <span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center">${c.on?'פעיל':'כבוי'} ${hostInp('on',c.on,'check')}</span></h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       ${pill(E.ok,'ElevenLabs: '+esc(E.msg||'—'))}${c.llm.on?pill(HOST.status.llm.ok,'Claude: '+esc(HOST.status.llm.msg||'—')):''}${pill(W.ok,'מזג אוויר: '+esc(W.msg||'—')+(HOST.wx?' · לפני '+Math.round((Date.now()-HOST.wx.fetched)/60000)+' דק׳':''))}</div>
     <div class="hint" style="line-height:1.8">
