@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1092', APP_BUILD='2026-11-29';
+const APP_VER='VER 1093', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11178,13 +11178,16 @@ function hostCfg(){
       special:{on:true,prio:9,pres:'auto'}},
     llm:{on:false,apiKey:'',model:'claude-opus-5-5',effort:'medium',creative:true,wiki:true,style:'תחנת רדיו ישראלית בדרום פלורידה. הקהל: ישראלים ודוברי עברית שחיים בחו״ל ומתגעגעים לארץ. אווירה חמה, משפחתית ואופטימית — כמו שדרן/ית אהוב/ה בתחנה ישראלית מובילה.',calls:0,day:''},
     wikiCache:{},
+    profile:{freq:'',site:'',slogan:'',area:'',contact:''},
     specials:[],history:[],st:{catLast:{},catSongs:{},thr:{},timeKey:'',wxKeys:{},used:{},lastPres:'',songsSince:0}};
   // ⚠ ממלאים חוסרים *במקום* — לעולם לא מחליפים אובייקט קיים (אחרת עדכון דרך הפניה ישנה הולך לאיבוד)
   const fill=(o,d)=>{for(const k of Object.keys(d))if(o[k]===undefined)o[k]=(d[k]&&typeof d[k]==='object')?JSON.parse(JSON.stringify(d[k])):d[k];return o;};
   const h=S.host=S.host||{};
   fill(h,D);
   for(const p of ['f','m']){h.pres[p]=h.pres[p]||{};fill(h.pres[p],D.pres[p]);}
-  h.llm=h.llm||{};fill(h.llm,D.llm);
+  h.llm=h.llm||{};fill(h.llm,D.llm);h.profile=h.profile||{};fill(h.profile,D.profile);
+  // 📻 VER 1093: שם ברירת-המחדל לא נאמר בשידור — השם מהאפליקציה של התחנה
+  if(S.settings&&(!S.settings.stationName||/^תחנת הרדיו שלי$/.test(String(S.settings.stationName).trim()))){S.settings.stationName='רדיו ישראלי פלורידה';}
   for(const c of Object.keys(D.cats)){h.cats[c]=h.cats[c]||{};fill(h.cats[c],D.cats[c]);}
   h.st=h.st||{};fill(h.st,D.st);
   for(const k of ['catLast','catSongs','thr','wxKeys','used'])if(!h.st[k]||typeof h.st[k]!=='object')h.st[k]={};
@@ -11301,7 +11304,9 @@ const HP={
     'ערב טוב, הנה עוד קצת מוזיקה טובה לסיום היום'],
   id:['אתם מאזינים ל{station}','{station} — המוזיקה הישראלית שלכם','כאן {station}','{station}, איתכם כל היום','{station} — קצת ישראל, איפה שאתם',
     'זה {station}, ואתם בחברה טובה','{station}. ממשיכים','אתם עם {station}, התחנה שלכם','{station} — הבית של המוזיקה הישראלית',
-    'הקשבה נעימה עם {station}','{station}, מוזיקה ישראלית בלב'],
+    'הקשבה נעימה עם {station}','{station}, מוזיקה ישראלית בלב',
+    'אתם מאזינים ל{station}, {freq}','{station} — {freq}, איתכם כל היום','{station}. {slogan}','{station} — {slogan}',
+    'אנחנו גם באתר: {site}','{station}, הקול הישראלי של {area}'],
   engage:['תשאירו אותנו דלוקים','ספרו לחברים שאנחנו כאן','אם אתם נהנים — תישארו איתנו','תודה שבחרתם להאזין לנו','שתפו את התחנה עם מי שאתם אוהבים',
     'כל רגע איתכם שווה','תודה שאתם חלק מהמשפחה של {station}','מקשיבים בעבודה, בבית או באוטו? כיף שאתם פה','הרדיו דלוק? מצוין',
     '{אני מקווה|אני מקווה} שאתם נהנים','תודה שאתם איתנו — זה הכי חשוב לנו','תמשיכו להיות איתנו, יש עוד הרבה מוזיקה טובה בדרך']
@@ -11429,7 +11434,9 @@ function hostCompose(plan,snap){
   const c=hostCfg(),pk=plan.pres,used=[],cats=[];
   const tm=hostParts(plan.playAt),T=heTime(tm.h,tm.m);
   const nx=snap.next||{};
-  const v={station:hostStation(),name:c.pres[pk].name,title:nx.title,artist:nx.artist,prevTitle:snap.title,prevArtist:snap.artist,
+  const PF=c.profile||{};
+  const v={freq:PF.freq||null,site:PF.site?String(PF.site).replace(/^https?:\/\//,'').replace(/\/$/,''):null,slogan:PF.slogan||null,area:PF.area||null,
+    station:hostStation(),name:c.pres[pk].name,title:nx.title,artist:nx.artist,prevTitle:snap.title,prevArtist:snap.artist,
     time:T.text,part:T.part,city:c.city,deg:c.unit==='F'?'מעלות פרנהייט':'מעלות',
     temp:HOST.wx?heNumF(HOST.wx.temp):null,cond:HOST.wx?HOST.wx.cond:null};
   const cr=hostLLMOn()&&hostCfg().llm.creative;
@@ -11522,6 +11529,39 @@ async function hostWiki(artist){
   const ks=Object.keys(C);if(ks.length>400)for(const k of ks.slice(0,ks.length-400))delete C[k];
   save();return text;
 }
+/* 🌐 VER 1093: פרטי התחנה מהאתר — מורידים את הדף, ו-Claude מחלץ רק מה שכתוב בו (פלט JSON מובנה) */
+async function hostStationFromWeb(){
+  const c=hostCfg(),inp=document.getElementById('hp-url'),url=String(inp&&inp.value||'').trim();
+  if(!/^https?:\/\//i.test(url)){toast('🌐 הדבק כתובת אתר מלאה (מתחילה ב-http)');return;}
+  if(!hostKeyClean(c.llm.apiKey)){toast('🔑 צריך מפתח Anthropic (בכרטיס Claude)');return;}
+  const st=document.getElementById('hp-st');const say=m=>{if(st)st.textContent=m;};
+  say('⏳ מוריד את הדף…');
+  let html='';
+  try{const r=await fetch(url);if(r.ok)html=await r.text();}catch(e){}
+  if(!html&&window.Neutralino&&Neutralino.os){const r=await Neutralino.os.execCommand('curl -s -L -m 20 -A "Mozilla/5.0" "'+url.replace(/"/g,'')+'"');html=String(r&&r.stdOut||'');}
+  if(!html){say('⚠️ הדף לא נטען — בדוק את הכתובת');return;}
+  const txt=html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi,' ').replace(/<title>([\s\S]*?)<\/title>/i,' כותרת: $1 . ')
+    .replace(/<meta[^>]+(name|property)="(description|og:title|og:description)"[^>]+content="([^"]*)"[^>]*>/gi,' $3 . ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim().slice(0,9000);
+  say('⏳ Claude קורא את הדף…');
+  const F=['name','freq','site','slogan','area','contact'];
+  const body={model:c.llm.model||'claude-opus-5-5',max_tokens:16000,output_config:{effort:'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false,required:F,
+      properties:{name:{type:'string'},freq:{type:'string'},site:{type:'string'},slogan:{type:'string'},area:{type:'string'},contact:{type:'string'}}}}},
+    system:'אתה מחלץ פרטים על תחנת רדיו מתוך טקסט של דף אינטרנט. החזר רק מה שכתוב במפורש בטקסט, בעברית אם הוא כתוב בעברית. שדה שלא מופיע בטקסט — מחרוזת ריקה. אל תנחש ואל תשלים מידע.',
+    messages:[{role:'user',content:'כתובת הדף: '+url+'\n\nטקסט הדף:\n'+txt+'\n\nהשדות: name = שם התחנה, freq = תדר שידור (למשל "107.1 FM"), site = כתובת האתר, slogan = סלוגן, area = אזור/עיר השידור, contact = טלפון או אימייל.'}]};
+  if(!/haiku/.test(body.model))body.fallbacks='default';
+  try{
+    const j=await hostLLMCall(body);
+    if(j.stop_reason==='refusal')throw new Error('Claude סירב');
+    const t=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+    const o=JSON.parse(t);
+    const PF=c.profile;let n=0;
+    for(const k of ['freq','site','slogan','area','contact'])if(o[k]&&String(o[k]).trim()){PF[k]=String(o[k]).trim().slice(0,120);n++;}
+    if(!PF.site)PF.site=url;
+    if(o.name&&String(o.name).trim()){S.settings.stationName=String(o.name).trim().slice(0,60);n++;try{bindSettings();}catch(e){}}
+    save();hostRenderUI();
+    const s2=document.getElementById('hp-st');if(s2)s2.textContent=n?'✅ נמצאו '+n+' פרטים — בדוק שהם נכונים':'⚠️ לא נמצאו פרטים בדף — אפשר למלא ידנית';
+  }catch(e){say('⚠️ '+String(e.message||e));}
+}
 function hostLLMOn(){const c=hostCfg();return!!(c.llm&&c.llm.on&&hostKeyClean(c.llm.apiKey));}
 function hostFacts(plan,snap){
   const c=hostCfg(),tm=hostParts(plan.playAt),T=heTime(tm.h,tm.m),nx=snap.next||{},cats=plan.cats||[],F=[];
@@ -11532,6 +11572,9 @@ function hostFacts(plan,snap){
   if(plan.wiki)F.push('רקע על '+plan.wikiArtist+' (מוויקיפדיה — מותר לשלב פרט אחד או שניים מכאן בלבד, בניסוח טבעי, בלי להוסיף שום דבר שלא כתוב): '+plan.wiki);
   if(cats.includes('special')&&plan.special){const sp=(c.specials||[]).find(x=>x.id===plan.special);if(sp)F.push('הודעה מיוחדת להעביר (בניסוח שלך, בלי לשנות שום פרט): '+String(sp.text).trim());}
   if(cats.includes('morning')||cats.includes('evening'))F.push('חלק היום: '+T.part);
+  if(cats.includes('id')||cats.includes('engage')){const PF=c.profile||{},d=[];
+    if(PF.freq)d.push('תדר: '+PF.freq);if(PF.site)d.push('אתר: '+PF.site);if(PF.slogan)d.push('סלוגן: '+PF.slogan);if(PF.area)d.push('אזור שידור: '+PF.area);if(PF.contact)d.push('יצירת קשר: '+PF.contact);
+    if(d.length)F.push('פרטי התחנה (אפשר להזכיר אחד מהם): '+d.join(' · '));}
   return F;
 }
 async function hostLLMCall(body){
@@ -11941,9 +11984,17 @@ function hostRenderUI(){
   root.innerHTML=`
   <datalist id="host-voices">${HOST.voices.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}${v.g?' ('+esc(v.g)+')':''}</option>`).join('')}</datalist>
   <div class="card" id="host-live"></div>
-  <div class="card"><h3>📻 שם התחנה</h3>
-    <div class="setrow"><div class="lbl">כך המגישים יגידו אותו בשידור<small>למשל: "רדיו 107.7", "קול ישראל בפלורידה". אותו שם מופיע בכל התוכנה.</small></div>
-      <input type="text" id="host-station" value="${esc(S.settings.stationName||'')}" style="width:240px" onchange="S.settings.stationName=this.value.trim()||'התחנה';save();try{bindSettings();}catch(e){}hostRenderUI();toast('✅ שם התחנה נשמר')"></div></div>
+  <div class="card"><h3>📻 פרופיל התחנה</h3>
+    <div class="hint" style="margin-bottom:8px">המגישים משתמשים בפרטים האלה כשהם מזהים את התחנה בשידור ("אתם מאזינים ל…"). רק מה שכתוב כאן נאמר — שום דבר לא מומצא.</div>
+    <div class="setrow"><div class="lbl">שם התחנה<small>אותו שם בכל התוכנה</small></div>
+      <input type="text" id="host-station" value="${esc(S.settings.stationName||'')}" style="width:240px" onchange="S.settings.stationName=this.value.trim()||'התחנה';save();try{bindSettings();}catch(e){}hostRenderUI();toast('✅ שם התחנה נשמר')"></div>
+    <div class="setrow"><div class="lbl">תדר<small>למשל: 107.1 FM</small></div>${hostInp('profile.freq',(c.profile||{}).freq,'text','style="width:160px;direction:ltr" placeholder="107.1 FM"')}</div>
+    <div class="setrow"><div class="lbl">אתר</div>${hostInp('profile.site',(c.profile||{}).site,'text','style="width:240px;direction:ltr"')}</div>
+    <div class="setrow"><div class="lbl">סלוגן</div>${hostInp('profile.slogan',(c.profile||{}).slogan,'text','style="width:300px"')}</div>
+    <div class="setrow"><div class="lbl">אזור שידור</div>${hostInp('profile.area',(c.profile||{}).area,'text','style="width:200px" placeholder="דרום פלורידה"')}</div>
+    <div class="setrow"><div class="lbl">טלפון / אימייל לפניות</div>${hostInp('profile.contact',(c.profile||{}).contact,'text','style="width:220px;direction:ltr"')}</div>
+    <div class="setrow"><div class="lbl">🌐 משוך פרטים מהאתר<small>הדבק את כתובת אתר התחנה — Claude קורא את הדף וממלא רק מה שכתוב בו. בדוק את התוצאה.</small></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="text" id="hp-url" placeholder="https://..." style="width:240px;direction:ltr"><button class="btn" type="button" onclick="hostStationFromWeb()">🌐 משוך</button><span class="hint" id="hp-st"></span></div></div></div>
   <div class="card"><h3>🔑 ElevenLabs</h3>
     <div class="setrow"><div class="lbl">מפתח API<small>מתחיל ב-<b>sk_</b>. יוצרים ב-ElevenLabs: Developers ← API Keys ← Create API Key, ומעתיקים מיד (מוצג פעם אחת בלבד). "Key ID" שמופיע ברשימה — הוא <b>לא</b> המפתח. נשמר רק במחשב הזה.</small></div>${hostInp('apiKey',c.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
     <div class="setrow"><div class="lbl"><small>${c.apiKey?('🔎 המפתח השמור מתחיל ב: <b dir="ltr">'+esc(hostKeyClean(c.apiKey).slice(0,6))+'…</b> · '+hostKeyClean(c.apiKey).length+' תווים'+(/^sk_/i.test(hostKeyClean(c.apiKey))?' ✅':' — ⚠️ מפתח אמיתי מתחיל ב-sk_')):'עוד לא הוזן מפתח'}</small></div></div>
