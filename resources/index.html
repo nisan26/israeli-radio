@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1087', APP_BUILD='2026-11-29';
+const APP_VER='VER 1088', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11480,6 +11480,9 @@ function hostKeyProblem(k){
   return null;
 }
 function hostErrHe(status,msg){
+  {const mp=String(msg).match(/missing the permission (\w+)/i);
+   if(mp){const P={voices_read:'Voices — Read (קריאת קולות)',text_to_speech:'Text to Speech (יצירת דיבור)',models_read:'Models — Read',user_read:'User — Read'};
+     return'המפתח תקין, אבל חסרה לו הרשאה: '+(P[mp[1]]||mp[1])+'. ב-ElevenLabs: Developers ← API Keys ← ✏️ ליד המפתח ← לסמן את ההרשאה (או ליצור מפתח חדש עם "Restrict key" כבוי)';}}
   if(/API key ID used as API key/i.test(msg))return'הודבק "מזהה המפתח" במקום המפתח עצמו — צור מפתח חדש (מתחיל ב-sk_) והדבק אותו';
   if(status===401)return'המפתח לא תקין או בוטל — צור מפתח חדש ב-ElevenLabs';
   if(/quota|credits|insufficient/i.test(msg))return'נגמרו הקרדיטים בחשבון ElevenLabs';
