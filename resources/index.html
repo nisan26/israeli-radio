@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1094', APP_BUILD='2026-11-29';
+const APP_VER='VER 1095', APP_BUILD='2026-11-30';
 async function init(){
   Neutralino.init();
   try{
@@ -11701,10 +11701,11 @@ async function hostCurl(args,outFile){
 }
 async function hostElPost(url,body,key){
   try{
-    const r=await fetch(url,{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify(body)});
+    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),40000);
+    const r=await fetch(url,{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify(body),signal:ac.signal}).finally(()=>clearTimeout(to));
     if(r.ok){const ab=await r.arrayBuffer();if(ab.byteLength>800)return ab;throw Object.assign(new Error('ElevenLabs החזיר קובץ ריק'),{status:200});}
     const t=await r.text().catch(()=>'');const m=hostErrMsg(t);throw Object.assign(new Error((hostErrHe(r.status,m)||'ElevenLabs '+r.status)+' · '+m),{status:r.status});
-  }catch(e){if(e.status)throw e;}   // רק כשל-רשת/חסימת-דפדפן ממשיך ל-curl
+  }catch(e){if(e.status)throw e;if(e.name==='AbortError')throw new Error('ElevenLabs לא ענה תוך 40 שניות');}   // רק כשל-רשת/חסימת-דפדפן ממשיך ל-curl
   if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין חיבור ל-ElevenLabs (הדפדפן חסם ואין curl)');
   const dir=await hostTmp(),id=Date.now()+'-'+Math.random().toString(36).slice(2,7),bf=dir+'/host-req-'+id+'.json',of=dir+'/host-out-'+id+'.mp3';
   await FS().writeFile(bf,JSON.stringify(body));
@@ -11847,7 +11848,7 @@ async function hostGenerate(plan,snap,opt){
   let text=hostCompose(plan,snap),src='ספרייה';
   if(!text){HOST.busy=false;HOST.why='אין מה להגיד (חסרים נתונים)';return;}
   if(hostLLMOn()){
-    try{const t=await hostLLMWrite(plan,snap);if(t){text=t;src='Claude'+(plan.wiki?' + ויקיפדיה':'');plan.used=[];}}
+    try{const t=await Promise.race([hostLLMWrite(plan,snap),new Promise((_,rj)=>setTimeout(()=>rj(new Error('לקח יותר מ-25 שניות — טקסט מהספרייה')),25000))]);if(t){text=t;src='Claude'+(plan.wiki?' + ויקיפדיה':'');plan.used=[];}}
     catch(e){src='ספרייה (Claude: '+String(e.message||e).slice(0,80)+')';hostSetStatus('llm',false,String(e.message||e));
       try{dlog('sys','✍️ Claude לא כתב — טקסט מהספרייה',{err:String(e.message||e).slice(0,160)});}catch(x){}}
   }
@@ -11863,15 +11864,22 @@ async function hostGenerate(plan,snap,opt){
     if(opt&&opt.preview){h.status='preview';hostPreviewPlay(t);}
     else{h.status='ready';HOST.ready={t,forStart:snap.startedAt,nextId:snap.next&&snap.next.id,h};}
   }catch(e){
-    h.status='error';h.note=String(e&&e.message||e);
+    h.status='error';h.note=String(e&&e.message||e);hostDecide(snap,'⚠️ ההקלטה נכשלה: '+h.note.slice(0,90),false);
     HOST.fails++;HOST.retryAt=Date.now()+Math.min(300000,15000*Math.pow(2,HOST.fails-1));   // נסיון חוזר ברקע — בהדרגה
     hostSetStatus('el',false,h.note);
     try{logPlay('sys','⚠️ מגיש AI: ההקלטה נכשלה — '+h.note+' (המוזיקה ממשיכה כרגיל)','ElevenLabs');}catch(x){}
   }finally{HOST.busy=false;save();hostRenderSoon();}
 }
+// 📋 VER 1095: יומן החלטות — לכל שיר: נכנס/לא נכנס ולמה
+function hostDecide(snap,msg,ok){
+  const L=HOST.dec||(HOST.dec=[]);const k=(snap&&snap.startedAt)||0;
+  const name=(snap&&snap.title)||'—';const last=L[0];
+  if(last&&last.k===k&&last.msg===msg)return;
+  L.unshift({k,at:Date.now(),name,msg,ok:!!ok});if(L.length>12)L.length=12;hostRenderSoon();
+}
 function hostDiscard(why){
   const R=HOST.ready;if(!R)return;HOST.ready=null;
-  R.h.status='discarded';R.h.note=why;
+  R.h.status='discarded';R.h.note=why;hostDecide({startedAt:R.forStart,title:'(השיר הקודם)'},'⏭ לא נכנס: '+why,false);
   try{logPlay('info','🎙 מגיש AI — לא שודר: '+why,'');}catch(e){}
   save();hostRenderSoon();
 }
@@ -11884,7 +11892,7 @@ function hostTryInsert(snap){
   if(snap.remaining==null)return;
   if(snap.remaining<=15&&snap.remaining>=1){
     pending.unshift({trackId:R.t.id,kind:'host',src:'🎙 מגיש AI',host:true});
-    R.h.status='queued';HOST.ready=null;
+    R.h.status='queued';HOST.ready=null;hostDecide(snap,'✅ ההכרזה נכנסה לתור — תשודר בסוף השיר',true);
     try{renderQueue();}catch(e){}save();hostRenderSoon();
   }else if(snap.remaining<1)hostDiscard('לא הספיק להיכנס לפני סוף השיר');
 }
@@ -11920,18 +11928,21 @@ function hostTick(){
   if(typeof S==='undefined'||!S)return;
   const c=hostCfg(),snap=HostBridge.snapshot();
   if(snap.startedAt&&snap.startedAt!==HOST.lastSeenStart){HOST.lastSeenStart=snap.startedAt;try{hostOnItemStart(snap);}catch(e){console.warn('host item',e);}}
-  if(!c.on||!snap.autoOn)return;
+  if(!c.on||!snap.autoOn){if(snap.kind==='song'&&snap.remaining!=null&&snap.remaining<20)hostDecide(snap,'⏭ '+(!c.on?'המגיש כבוי (המתג הראשי)':'השידור האוטומטי לא פועל'),false);return;}
   if(HOST.ready)return hostTryInsert(snap);
   if(HOST.busy||Date.now()<HOST.retryAt)return;
-  if(snap.kind!=='song'||snap.status!=='playing'||snap.newsOnAir||snap.spotsPending){HOST.why=snap.newsOnAir?'חדשות באוויר':snap.spotsPending?'פרסומות בתור':'ממתין לשיר';return;}
-  if(!snap.next||snap.next.kind!=='song'){HOST.why='הפריט הבא אינו שיר';return;}
-  if(snap.remaining==null||snap.remaining<16)return;
+  const nearEnd=snap.remaining!=null&&snap.remaining<20&&HOST.plannedFor!==snap.startedAt;
+  if(snap.kind!=='song'||snap.status!=='playing'||snap.newsOnAir||snap.spotsPending){HOST.why=snap.newsOnAir?'חדשות באוויר':snap.spotsPending?'פרסומות בתור':'ממתין לשיר';
+    if(nearEnd&&snap.kind==='song')hostDecide(snap,'⏭ דילוג: '+HOST.why+' — לא נכנסים לפניהן',false);return;}
+  if(!snap.next||snap.next.kind!=='song'){HOST.why='הפריט הבא אינו שיר';if(nearEnd)hostDecide(snap,'⏭ דילוג: אחרי השיר הזה '+(snap.next?'מגיע '+(TYPE_HE[snap.next.kind]||snap.next.kind):'אין פריט מתוכנן'),false);return;}
+  if(snap.remaining==null||snap.remaining<16){if(nearEnd)hostDecide(snap,'⏭ דילוג: השיר כמעט נגמר לפני שהספקנו להכין (קצר מדי / הופעל באמצע)',false);return;}
   if(!HOST.force&&snap.remaining>(+c.lookahead||90))return;
   if(HOST.plannedFor===snap.startedAt&&!HOST.force)return;
   HOST.plannedFor=snap.startedAt;
   const force=HOST.force;HOST.force=false;
   const plan=hostPlan(snap,force);
-  if(!plan){hostRenderSoon();return;}
+  if(!plan){hostDecide(snap,'⏭ דילוג: '+(HOST.why||'—'),false);hostRenderSoon();return;}
+  hostDecide(snap,'⏳ מכין הכרזה ('+(plan.due||[]).map(x=>(HOST_CAT_HE[x]||x).split(' ').slice(1).join(' ')).join(', ')+')',true);
   hostGenerate(plan,snap);
 }
 setInterval(()=>{try{hostTick();}catch(e){console.warn('host',e);}},500);
@@ -12092,6 +12103,8 @@ function hostRenderLive(){
       ⏭ הבא: <b>${s.next?esc((s.next.title||'(שם לא ידוע — לא יוצג)')+(s.next.artist?' · '+s.next.artist:'')):'—'}</b><br>
       🎙 מצב: ${R?'✅ הכרזה מוכנה, תיכנס בסוף השיר: "'+esc(R.h.text)+'"':HOST.busy?'⏳ מקליט…':esc(HOST.why||'ממתין')}
       · שירים מאז ההכרזה האחרונה: ${c.st.songsSince||0}${HOST.retryAt>Date.now()?' · נסיון חוזר בעוד '+Math.round((HOST.retryAt-Date.now())/1000)+'ש׳':''}</div>
+    <div style="margin-top:10px"><b style="font-size:13px">📋 מה קרה בשירים האחרונים</b>
+      ${(HOST.dec||[]).length?'<table class="lib-tbl" style="margin-top:4px"><tbody>'+(HOST.dec||[]).map(d=>{const t=new Date(d.at);return`<tr><td style="white-space:nowrap;width:70px">${pad2(t.getHours())}:${pad2(t.getMinutes())}:${pad2(t.getSeconds())}</td><td style="width:180px">${esc(d.name)}</td><td style="color:${d.ok?'inherit':'#e5484d'}">${esc(d.msg)}</td></tr>`;}).join('')+'</tbody></table>':'<div class="hint">יתמלא אחרי השיר הבא (צריך שהשידור והמגיש פעילים)</div>'}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
       <button class="btn primary" type="button" onclick="hostForce()">🎙 צור הכרזה עכשיו (תשודר בין השירים)</button>
       <button class="btn" type="button" onclick="hostPreviewNow()">🎧 צור ושמע תצוגה מקדימה (לא לשידור)</button></div>`;
