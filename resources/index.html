@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1093', APP_BUILD='2026-11-29';
+const APP_VER='VER 1094', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11364,7 +11364,7 @@ const HOST_SONGCATS=['song','artist','back'];
 function hostThr(cat){
   const c=hostCfg(),st=c.st,k=c.cats[cat];
   if(st.thr[cat]==null){
-    if(HOST_SONGCATS.includes(cat)){const a=Math.max(1,+k.min||1),b=Math.max(a,+k.max||a);st.thr[cat]=a+Math.floor(Math.random()*(b-a+1));}
+    if(HOST_SONGCATS.includes(cat)){const a=Math.max(1,Math.min(20,+k.min||1)),b=Math.max(a,Math.min(20,+k.max||a));st.thr[cat]=a+Math.floor(Math.random()*(b-a+1));}
     else{const e=Math.max(1,+k.everyMin||30),j=Math.max(0,+k.jitter||0);st.thr[cat]=Math.max(1,e+Math.round((Math.random()*2-1)*j));}
   }
   return st.thr[cat];
@@ -12026,6 +12026,8 @@ function hostRenderUI(){
         ${hostSel('windows.'+i+'.pres',w.pres,[['f','👩 '+c.pres.f.name],['m','👨 '+c.pres.m.name]])}<button class="iconbtn" type="button" onclick="hostListDel('windows',${i})">🗑</button></div>`).join('')}
       <button class="btn small" type="button" onclick="hostListAdd('windows',{from:'06:00',to:'12:00',pres:'f'})">➕ הוסף חלון</button></div></div>
   <div class="card"><h3>⏱ תזמון כללי</h3>
+    <div class="setrow"><div class="lbl">🎙 קריין אחרי כל שיר<small>הגדרה בלחיצה: הצגת השיר הבא אחרי כל שיר, בלי מינימום שירים ובלי תקרה נמוכה לשעה</small></div>
+      <button class="btn primary" type="button" onclick="hostEverySong()">🎙 אחרי כל שיר</button></div>
     <div class="setrow"><div class="lbl">שעות פעילות</div><div>${hostInp('activeFrom',c.activeFrom,'time')} עד ${hostInp('activeTo',c.activeTo,'time')}</div></div>
     <div class="setrow"><div class="lbl">מקסימום הכרזות בשעה</div>${hostInp('maxPerHour',c.maxPerHour,'num','min="1" max="30"')}</div>
     <div class="setrow"><div class="lbl">מינימום שירים בין הכרזות</div>${hostInp('minSongs',c.minSongs,'num','min="0" max="20"')}</div>
@@ -12068,6 +12070,11 @@ function hostRenderUI(){
     root.addEventListener('change',onCh);root.addEventListener('input',e=>{if(e.target.type==='range')onCh(e);});
   }
   hostRenderLive();
+}
+function hostEverySong(){
+  const c=hostCfg();c.cats.song.on=true;c.cats.song.min=1;c.cats.song.max=1;c.minSongs=1;c.maxPerHour=30;
+  delete c.st.thr.song;c.st.catSongs.song=Math.max(1,c.st.catSongs.song||0);save();hostRenderUI();
+  toast('🎙 מעכשיו: קריין אחרי כל שיר (חוץ מלפני פרסומות/חדשות)');
 }
 function hostListAdd(k,o){const c=hostCfg();c[k].push(o);save();hostRenderUI();}
 function hostListDel(k,i){const c=hostCfg();c[k].splice(i,1);save();hostRenderUI();}
