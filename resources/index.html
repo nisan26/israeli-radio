@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1091', APP_BUILD='2026-11-29';
+const APP_VER='VER 1092', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11176,7 +11176,8 @@ function hostCfg(){
       id:{on:true,everyMin:30,jitter:10,prio:2,pres:'auto'},
       engage:{on:true,everyMin:50,jitter:15,prio:1,pres:'auto'},
       special:{on:true,prio:9,pres:'auto'}},
-    llm:{on:false,apiKey:'',model:'claude-opus-5-5',style:'תחנת רדיו ישראלית בדרום פלורידה. הקהל: ישראלים ודוברי עברית שחיים בחו״ל ומתגעגעים לארץ. אווירה חמה, משפחתית ואופטימית — כמו שדרן/ית אהוב/ה בתחנה ישראלית מובילה.',calls:0,day:''},
+    llm:{on:false,apiKey:'',model:'claude-opus-5-5',effort:'medium',creative:true,wiki:true,style:'תחנת רדיו ישראלית בדרום פלורידה. הקהל: ישראלים ודוברי עברית שחיים בחו״ל ומתגעגעים לארץ. אווירה חמה, משפחתית ואופטימית — כמו שדרן/ית אהוב/ה בתחנה ישראלית מובילה.',calls:0,day:''},
+    wikiCache:{},
     specials:[],history:[],st:{catLast:{},catSongs:{},thr:{},timeKey:'',wxKeys:{},used:{},lastPres:'',songsSince:0}};
   // ⚠ ממלאים חוסרים *במקום* — לעולם לא מחליפים אובייקט קיים (אחרת עדכון דרך הפניה ישנה הולך לאיבוד)
   const fill=(o,d)=>{for(const k of Object.keys(d))if(o[k]===undefined)o[k]=(d[k]&&typeof d[k]==='object')?JSON.parse(JSON.stringify(d[k])):d[k];return o;};
@@ -11416,7 +11417,8 @@ function hostPlan(snap,force){
   let len=c.length;
   if(len==='auto'){
     const d=new Date();d.setMinutes(0,0,0);const toH=(d.getTime()+3600000-playAt)/60000;
-    const r=Math.random();len=toH<5?'short':r<0.3?'short':r<0.8?'medium':'long';
+    const r=Math.random(),cr=hostLLMOn()&&c.llm.creative;
+    len=toH<5?'short':r<(cr?0.15:0.3)?'short':r<(cr?0.65:0.8)?'medium':'long';
   }
   const pres=hostPresFor(c.cats[due[0]].pres);if(!pres){HOST.why='אין מגיש/ה פעיל/ה עם Voice ID';return null;}
   return{due,len,pres,playAt};
@@ -11430,7 +11432,8 @@ function hostCompose(plan,snap){
   const v={station:hostStation(),name:c.pres[pk].name,title:nx.title,artist:nx.artist,prevTitle:snap.title,prevArtist:snap.artist,
     time:T.text,part:T.part,city:c.city,deg:c.unit==='F'?'מעלות פרנהייט':'מעלות',
     temp:HOST.wx?heNumF(HOST.wx.temp):null,cond:HOST.wx?HOST.wx.cond:null};
-  const max=plan.len==='short'?1:plan.len==='medium'?2:4;
+  const cr=hostLLMOn()&&hostCfg().llm.creative;
+  const max=plan.len==='short'?(cr?2:1):plan.len==='medium'?(cr?3:2):4;
   const due=plan.due;
   // עוגן: הצגת השיר הבא (או אמן) — תמיד בסוף, כדי שיוביל לשיר
   let anchor=null,anchorCat=null;
@@ -11487,16 +11490,46 @@ const HOST_LLM_SYS=`אתה כותב טקסטים קצרים לקריינות ח�
 8. שם התחנה — בדיוק כפי שכתוב.
 9. כתוב לאוזן ולא לעין: משפטים קצרים, פיסוק שמכתיב נשימות והטעמות (פסיק, נקודה, מקף, סימן קריאה), קצב של שדרן אמיתי. אל תפתח כל פעם באותה צורה (למשל לא תמיד "ערב טוב"), והימנע מקלישאות של פרסומת.
 10. אל תציג את עצמך בשמך ואל תזכיר מגיש/ה אחר/ת — אלא אם בסוגי התוכן התבקשה "הצגה עצמית". המאזינים כבר יודעים מי מדבר.`;
-const HOST_LLM_CATS={self:'הצגה עצמית קצרה בשם',song:'הצגת השיר הבא',artist:'הצגת האמן של השיר הבא',back:'התייחסות קצרה לשיר שהסתיים עכשיו',time:'השעה',weather:'מזג האוויר',
+const HOST_LLM_CATS={now:'דיבור על השיר והזמר שמתנגנים עכשיו',self:'הצגה עצמית קצרה בשם',song:'הצגת השיר הבא',artist:'הצגת האמן של השיר הבא',back:'התייחסות קצרה לשיר שהסתיים עכשיו',time:'השעה',weather:'מזג האוויר',
   morning:'ברכת בוקר',evening:'ברכת ערב',id:'זיהוי התחנה',engage:'פנייה חמה למאזינים',special:'הודעה מיוחדת'};
 const hostTagsOn=()=>{const c=hostCfg();return c.tags!==false&&/v3/i.test(String(c.model||''));};
+/* 🎤 VER 1092: מידע אמיתי על האמן — ויקיפדיה העברית (חיפוש → תקציר), נבדק שזה באמת מוזיקאי, נשמר לחודש */
+const HOST_MUSIC_RE=/זמר|זמרת|מוזיקאי|מוזיקאית|להקה|להקת|הרכב|יוצר|יוצרת|מלחין|מלחינה|פזמונאי|ראפר|ראפרית|תקליטן|נגן|נגנית|צמד|שירה|אלבום/;
+async function hostGetJSON(url){
+  try{const r=await fetch(url,{headers:{'Accept':'application/json'}});if(r.ok)return await r.json();if(r.status===404)return null;}catch(e){}
+  if(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand){
+    const r=await Neutralino.os.execCommand('curl -s -m 12 -A "RadioStudio/1.0" "'+url+'"');try{return JSON.parse(String(r&&r.stdOut||''));}catch(e){}}
+  return null;
+}
+async function hostWiki(artist){
+  const c=hostCfg();if(!artist||!c.llm.wiki)return null;
+  const key=String(artist).trim().toLowerCase();if(!key)return null;
+  const C=c.wikiCache||(c.wikiCache={}),hit=C[key];
+  if(hit&&Date.now()-hit.at<(hit.text?30:7)*86400000)return hit.text||null;
+  let text=null,title=null;
+  try{
+    const q=await hostGetJSON('https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=3&srsearch='+encodeURIComponent(artist));
+    const norm=x=>String(x||'').replace(/\s*\(.*?\)\s*/g,' ').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+    for(const r of ((q&&q.query&&q.query.search)||[])){
+      if(norm(r.title)!==norm(artist)&&!norm(r.title).startsWith(norm(artist)))continue;   // רק ערך ששמו הוא שם האמן
+      const sm=await hostGetJSON('https://he.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(r.title.replace(/ /g,'_')));
+      const ex=sm&&sm.type==='standard'&&String(sm.extract||'');
+      if(ex&&HOST_MUSIC_RE.test(ex+' '+(sm.description||''))){
+        text=ex.split(/(?<=[.!?])\s+/).slice(0,3).join(' ').slice(0,520);title=r.title;break;}
+    }
+  }catch(e){}
+  C[key]={at:Date.now(),text,title};
+  const ks=Object.keys(C);if(ks.length>400)for(const k of ks.slice(0,ks.length-400))delete C[k];
+  save();return text;
+}
 function hostLLMOn(){const c=hostCfg();return!!(c.llm&&c.llm.on&&hostKeyClean(c.llm.apiKey));}
 function hostFacts(plan,snap){
   const c=hostCfg(),tm=hostParts(plan.playAt),T=heTime(tm.h,tm.m),nx=snap.next||{},cats=plan.cats||[],F=[];
   if(cats.includes('time'))F.push('השעה: '+T.text+' '+T.part);
   if(cats.includes('weather')&&hostWxFresh())F.push('מזג האוויר ב'+c.city+': '+heNumF(HOST.wx.temp)+' '+(c.unit==='F'?'מעלות פרנהייט':'מעלות')+', '+HOST.wx.cond);
-  if(cats.includes('back')&&snap.title)F.push('השיר שהסתיים עכשיו: "'+snap.title+'"'+(snap.artist?' — '+snap.artist:''));
+  if(cats.includes('back')&&snap.title)F.push((plan.nowPlaying?'השיר שמתנגן עכשיו באוויר: "':'השיר שהסתיים עכשיו: "')+snap.title+'"'+(snap.artist?' — '+snap.artist:''));
   if((cats.includes('song')||cats.includes('artist'))&&nx.title)F.push('השיר הבא (לסיים בהצגתו): "'+nx.title+'"'+(nx.artist?' — '+nx.artist:''));
+  if(plan.wiki)F.push('רקע על '+plan.wikiArtist+' (מוויקיפדיה — מותר לשלב פרט אחד או שניים מכאן בלבד, בניסוח טבעי, בלי להוסיף שום דבר שלא כתוב): '+plan.wiki);
   if(cats.includes('special')&&plan.special){const sp=(c.specials||[]).find(x=>x.id===plan.special);if(sp)F.push('הודעה מיוחדת להעביר (בניסוח שלך, בלי לשנות שום פרט): '+String(sp.text).trim());}
   if(cats.includes('morning')||cats.includes('evening'))F.push('חלק היום: '+T.part);
   return F;
@@ -11525,21 +11558,29 @@ async function hostLLMCall(body){
   }finally{try{await FS().remove(bf);}catch(e){}}
 }
 const HOST_LEN_HE={short:'קצר — 8 עד 15 מילים',medium:'בינוני — 15 עד 30 מילים',long:'ארוך — 30 עד 50 מילים'};
+const HOST_LEN_CR={short:'קצר — 12 עד 22 מילים',medium:'בינוני — 25 עד 45 מילים',long:'ארוך — 45 עד 75 מילים'};
 async function hostLLMWrite(plan,snap){
   const c=hostCfg(),P=c.pres[plan.pres],cats=plan.cats||[];
   if(!cats.length)return null;
+  // על מי המידע מוויקיפדיה: הזמר של השיר הבא (הצגה) או של השיר שמתנגן/הסתיים (מה ששמענו)
+  const nx0=snap.next||{};let wa=null;
+  if(nx0.artist&&(cats.includes('artist')||(cats.includes('song')&&Math.random()<0.4)))wa=nx0.artist;
+  else if(snap.artist&&cats.includes('back')&&(plan.nowPlaying||Math.random()<0.6))wa=snap.artist;
+  plan.wiki=null;plan.wikiArtist=wa;
+  if(c.llm.wiki&&wa){try{plan.wiki=await Promise.race([hostWiki(wa),new Promise(r=>setTimeout(()=>r(null),6000))]);}catch(e){plan.wiki=null;}}
   const facts=hostFacts(plan,snap);
   const recent=c.history.filter(h=>h.text&&h.status!=='error').slice(0,8).map(h=>'- '+h.text);
   const user=['מגיש/ה: '+P.name+' — '+(plan.pres==='f'?'אישה: דברי בלשון נקבה':'גבר: דבר בלשון זכר'),
     'תחנה: '+hostStation(),'מיקום הקהל: '+c.city,
-    'אורך: '+(HOST_LEN_HE[plan.len]||HOST_LEN_HE.medium),
-    'סוגי התוכן לכלול (לפי הסדר): '+[...(plan.len!=='short'&&Math.random()<0.2?['self']:[]),...cats].map(x=>HOST_LLM_CATS[x]||x).join(', '),
+    'אורך: '+((c.llm.creative?HOST_LEN_CR:HOST_LEN_HE)[plan.len]||HOST_LEN_HE.medium),
+    ...(c.llm.creative?['סגנון: שדרן/ית עם אישיות — חום, הומור עדין וקריצה, משפט אחד שיוצר חיבור עם המאזינים. אבל בלי להמציא עובדות ובלי להגזים.']:[]),
+    'סוגי התוכן לכלול (לפי הסדר): '+[...(plan.len!=='short'&&Math.random()<0.2?['self']:[]),...(plan.nowPlaying?['now']:cats)].map(x=>HOST_LLM_CATS[x]||x).join(', '),
     'עובדות:',...(facts.length?facts.map(f=>'- '+f):['- (אין עובדות נוספות)']),
     ...(recent.length?['','הכרזות אחרונות (לא לחזור על הניסוחים שלהן):',...recent]:[]),
     ...(hostTagsOn()?['','תגיות הבעה: מותר להוסיף 1 עד 3 תגיות הבעה של ElevenLabs v3 — מילה או שתיים באנגלית בסוגריים מרובעים, לפני המשפט שהן משפיעות עליו, למשל [warmly] [excited] [cheerful] [softly] [smiling] [laughs softly]. רק כשהן משרתות את הטון, בלי להגזים.']:[]),
     '','כתוב עכשיו את ההכרזה.'].join('\n');
   const model=c.llm.model||'claude-opus-5-5';
-  const body={model,max_tokens:16000,output_config:{effort:'low'},
+  const body={model,max_tokens:16000,output_config:{effort:['low','medium','high'].includes(c.llm.effort)?c.llm.effort:'medium'},
     system:HOST_LLM_SYS+(String(c.llm.style||'').trim()?'\n\nאופי התחנה: '+String(c.llm.style).trim():''),
     messages:[{role:'user',content:user}]};
   if(!/haiku/.test(model))body.fallbacks='default';   // נסיון חוזר אוטומטי במודל אחר אם יש סירוב
@@ -11553,7 +11594,7 @@ async function hostLLMWrite(plan,snap){
   if(!hostTagsOn())t=t.replace(tagRe,'').replace(/\s+/g,' ').trim();
   if((t.match(tagRe)||[]).length>4)throw new Error('יותר מדי תגיות הבעה');
   if(/[\[\]{}<>]|\p{Extended_Pictographic}/u.test(t.replace(tagRe,'')))throw new Error('הטקסט כלל סימנים שאסור להקריא');
-  if(t.length>420)throw new Error('הטקסט ארוך מדי');
+  if(t.length>(c.llm.creative?700:420))throw new Error('הטקסט ארוך מדי');
   const nx=snap.next||{};
   if((cats.includes('song')||cats.includes('artist'))&&nx.title&&!t.replace(tagRe,'').replace(/\s+/g,' ').includes(nx.title))throw new Error('שם השיר הבא לא הופיע כמו שהוא');
   c.llm.day!==hostParts(Date.now()).day&&(c.llm.day=hostParts(Date.now()).day,c.llm.calls=0);
@@ -11569,10 +11610,15 @@ async function hostLLMSample(){
 async function hostLLMSample2(){
   const c=hostCfg();
   const s=HostBridge.snapshot();
-  if(!s.next||!s.next.title)s.next={id:null,kind:'song',title:'מיליון עננים',artist:'עידן רייכל'};
-  const plan={len:'medium',pres:hostPresFor('auto')||'f',playAt:Date.now(),cats:['evening','time','song'].filter(x=>x!=='evening'||hostParts(Date.now()).h>=17)};
+  let plan;
+  if(s.kind==='song'&&s.title){   // 🎵 דוגמה על השיר שבאוויר עכשיו
+    s.next=null;plan={len:'medium',pres:hostPresFor('auto')||'f',playAt:Date.now(),cats:['back'],nowPlaying:true};
+  }else{
+    if(!s.next||!s.next.title){toast('▶ הפעל שידור כדי שהדוגמה תדבר על השיר שבאוויר');return;}
+    plan={len:'medium',pres:hostPresFor('auto')||'f',playAt:Date.now(),cats:['artist']};
+  }
   hostSetStatus('llm',null,'כותב…');
-  try{const t=await hostLLMWrite(plan,s);hostHist({pres:plan.pres,cats:plan.cats,text:t,status:'text',src:'Claude'});}
+  try{const t=await hostLLMWrite(plan,s);hostHist({pres:plan.pres,cats:plan.cats,text:t,status:'text',src:'Claude'+(plan.wiki?' + ויקיפדיה':'')});}
   catch(e){hostSetStatus('llm',false,String(e.message||e));hostHist({pres:plan.pres,cats:plan.cats,text:'(לא נכתב)',status:'error',note:String(e.message||e),src:'Claude'});}
   save();hostRenderSoon();
 }
@@ -11758,7 +11804,7 @@ async function hostGenerate(plan,snap,opt){
   let text=hostCompose(plan,snap),src='ספרייה';
   if(!text){HOST.busy=false;HOST.why='אין מה להגיד (חסרים נתונים)';return;}
   if(hostLLMOn()){
-    try{const t=await hostLLMWrite(plan,snap);if(t){text=t;src='Claude';plan.used=[];}}
+    try{const t=await hostLLMWrite(plan,snap);if(t){text=t;src='Claude'+(plan.wiki?' + ויקיפדיה':'');plan.used=[];}}
     catch(e){src='ספרייה (Claude: '+String(e.message||e).slice(0,80)+')';hostSetStatus('llm',false,String(e.message||e));
       try{dlog('sys','✍️ Claude לא כתב — טקסט מהספרייה',{err:String(e.message||e).slice(0,160)});}catch(x){}}
   }
@@ -11914,9 +11960,12 @@ function hostRenderUI(){
     <div class="hint" style="margin-bottom:8px">כשפעיל: Claude כותב כל הכרזה מחדש מתוך העובדות האמיתיות בלבד (שיר, אמן, שעה, מזג אוויר, הודעות). אם הוא לא זמין או שהטקסט לא עבר בדיקה — נלקח טקסט מהספרייה, והשידור לא מחכה.</div>
     <div class="setrow"><div class="lbl">מפתח API של Anthropic<small>מתחיל ב-<b>sk-ant-</b>. יוצרים ב-console.anthropic.com ← API Keys. נשמר רק במחשב הזה. ${c.llm.apiKey?'🔎 שמור: <b dir="ltr">'+esc(hostKeyClean(c.llm.apiKey).slice(0,10))+'…</b>'+(/^sk-ant-/.test(hostKeyClean(c.llm.apiKey))?' ✅':' ⚠️'):''}</small></div>${hostInp('llm.apiKey',c.llm.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
     <div class="setrow"><div class="lbl">מודל<small>Opus — הכי איכותי · Sonnet — מאוזן · Haiku — הכי זול</small></div>${hostSel('llm.model',c.llm.model,[['claude-opus-5-5','Claude Opus 5.5 (מומלץ)'],['claude-sonnet-5-5','Claude Sonnet 5.5'],['claude-haiku-5-5','Claude Haiku 5.5 (חסכוני)']])}</div>
+    <div class="setrow"><div class="lbl">✨ יותר ארוך ויצירתי<small>הכרזות ארוכות יותר, עם אישיות, חום והומור עדין (קצת יותר עלות ב-Claude וב-ElevenLabs)</small></div>${hostInp('llm.creative',c.llm.creative,'check')}</div>
+    <div class="setrow"><div class="lbl">רמת חשיבה<small>בינונית = טקסט מושקע יותר · נמוכה = מהיר וזול</small></div>${hostSel('llm.effort',c.llm.effort,[['low','נמוכה'],['medium','בינונית (מומלץ)'],['high','גבוהה']])}</div>
+    <div class="setrow"><div class="lbl">🎤 מידע על האמן מוויקיפדיה<small>תקציר מוויקיפדיה העברית (רק כשהערך הוא באמת של מוזיקאי) — Claude משלב פרט אחד ממנו. נשמר לחודש.</small></div>${hostInp('llm.wiki',c.llm.wiki,'check')}</div>
     <div class="setrow" style="display:block"><div class="lbl" style="margin-bottom:6px">אופי התחנה והקהל<small>Claude כותב בהתאם — טון, קהל, אווירה (לא עובדות)</small></div>
       <textarea data-hp="llm.style" rows="2" style="width:100%">${esc(c.llm.style||'')}</textarea></div>
-    <div class="setrow"><div class="lbl"><small>קריאות היום: ${c.llm.day===hostParts(Date.now()).day?(c.llm.calls||0):0}</small></div><button class="btn" type="button" onclick="hostLLMSample()" ${HOST._llmBusy?'disabled':''}>${HOST._llmBusy?'⏳ כותב…':'✍️ כתוב טקסט לדוגמה (בלי קול)'}</button></div></div>
+    <div class="setrow"><div class="lbl"><small>קריאות היום: ${c.llm.day===hostParts(Date.now()).day?(c.llm.calls||0):0}</small></div><button class="btn" type="button" onclick="hostLLMSample()" ${HOST._llmBusy?'disabled':''}>${HOST._llmBusy?'⏳ כותב…':'✍️ כתוב טקסט על השיר שבאוויר (בלי קול)'}</button></div></div>
   <div class="host-grid">${hostPresCard('f')}${hostPresCard('m')}</div>
   <div class="card"><h3>🔀 חלוקה בין המגישים</h3>
     <div class="setrow"><div class="lbl">שיטה</div>${hostSel('rotMode',c.rotMode,[['percent','לפי אחוזים'],['alternate','לסירוגין (אחד-אחת)']])}</div>
@@ -11992,7 +12041,7 @@ function hostRenderLive(){
   if(hb)hb.innerHTML=c.history.length?`<table class="lib-tbl"><thead><tr><th>שעה</th><th>מגיש</th><th>סוג</th><th>טקסט</th><th>משך</th><th>מצב</th><th></th></tr></thead><tbody>${
     c.history.slice(0,80).map(h=>{const d=new Date(h.at),t=h.trackId&&HOST.tracks[h.trackId];
       return`<tr><td style="white-space:nowrap">${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}</td><td>${h.pres==='f'?'👩':'👨'} ${esc((c.pres[h.pres]||{}).name||'')}</td>
-      <td style="font-size:12px">${(h.cats||[]).map(x=>(HOST_CAT_HE[x]||x).split(' ')[0]).join(' ')}</td><td>${esc(h.text||'')}${h.src?`<br><small style="color:var(--muted)">${h.src==='Claude'?'✍️ Claude':'📚 '+esc(h.src)}</small>`:''}${h.note?`<br><small style="color:var(--muted)">${esc(h.note)}</small>`:''}</td>
+      <td style="font-size:12px">${(h.cats||[]).map(x=>(HOST_CAT_HE[x]||x).split(' ')[0]).join(' ')}</td><td>${esc(h.text||'')}${h.src?`<br><small style="color:var(--muted)">${/^Claude/.test(h.src)?'✍️ '+esc(h.src):'📚 '+esc(h.src)}</small>`:''}${h.note?`<br><small style="color:var(--muted)">${esc(h.note)}</small>`:''}</td>
       <td>${h.dur?h.dur+'ש׳':''}</td><td style="white-space:nowrap">${HOST_ST_HE[h.status]||h.status}</td>
       <td>${t?`<button class="iconbtn" type="button" title="האזן" onclick="hostPreviewPlay(HOST.tracks['${t.id}'])">▶</button>`:''}</td></tr>`;}).join('')}</tbody></table>`
     :'<div class="empty">עוד לא נוצרו הכרזות</div>';
