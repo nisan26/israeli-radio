@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1089', APP_BUILD='2026-11-29';
+const APP_VER='VER 1090', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11155,11 +11155,11 @@ setInterval(()=>{try{if(typeof S==='undefined'||!S)return;const c=lnkCfg();
    כלל-ברזל: שום דבר כאן לא עוצר/משהה/משתיק את השידור. אם משהו לא מוכן — פשוט לא נכנס.
    ========================================================================== */
 var HOST={tracks:{},ready:null,busy:false,force:false,plannedFor:0,lastSeenStart:0,retryAt:0,fails:0,
-  seq:0,wx:null,voices:[],status:{el:{ok:null,msg:'עוד לא נבדק',at:0},wx:{ok:null,msg:'עוד לא נמשך',at:0},llm:{ok:null,msg:'כבוי',at:0}},_rT:0};
+  seq:0,wx:null,voices:[],models:[],status:{el:{ok:null,msg:'עוד לא נבדק',at:0},wx:{ok:null,msg:'עוד לא נמשך',at:0},llm:{ok:null,msg:'כבוי',at:0}},_rT:0};
 
 /* ---------------- הגדרות ---------------- */
 function hostCfg(){
-  const D={on:false,apiKey:'',model:'eleven_v3',fmt:'mp3_44100_128',langCode:false,
+  const D={on:false,apiKey:'',model:'eleven_v3',fmt:'mp3_44100_128',langCode:false,tags:true,
     pres:{f:{on:true,name:'נועה',voice:'21m00Tcm4TlvDq8ikWAM',stability:0.5,similarity:0.75,style:0.35,speed:1},
           m:{on:true,name:'איתי',voice:'pNInz6obpgDQGcFmaJgB',stability:0.5,similarity:0.75,style:0.25,speed:1}},
     rotMode:'percent',femalePct:50,windows:[],
@@ -11484,9 +11484,11 @@ const HOST_LLM_SYS=`אתה כותב טקסטים קצרים לקריינות ח�
 5. אם יש "השיר הבא" — סיים את הטקסט בהצגתו, עם שם השיר בדיוק כפי שכתוב (וגם שם האמן, אם כתוב), כך שהשיר יכול להתחיל מיד אחרי המילה האחרונה.
 6. גוון: אל תחזור על פתיחות, מבנים או ביטויים מההכרזות האחרונות שמופיעות ברשימה.
 7. כסה את סוגי התוכן שהתבקשו, בסדר טבעי, והקפד על האורך שהתבקש.
-8. שם התחנה — בדיוק כפי שכתוב.`;
+8. שם התחנה — בדיוק כפי שכתוב.
+9. כתוב לאוזן ולא לעין: משפטים קצרים, פיסוק שמכתיב נשימות והטעמות (פסיק, נקודה, מקף, סימן קריאה), קצב של שדרן אמיתי. אל תפתח כל פעם באותה צורה (למשל לא תמיד "ערב טוב"), והימנע מקלישאות של פרסומת.`;
 const HOST_LLM_CATS={song:'הצגת השיר הבא',artist:'הצגת האמן של השיר הבא',back:'התייחסות קצרה לשיר שהסתיים עכשיו',time:'השעה',weather:'מזג האוויר',
   morning:'ברכת בוקר',evening:'ברכת ערב',id:'זיהוי התחנה',engage:'פנייה חמה למאזינים',special:'הודעה מיוחדת'};
+const hostTagsOn=()=>{const c=hostCfg();return c.tags!==false&&/v3/i.test(String(c.model||''));};
 function hostLLMOn(){const c=hostCfg();return!!(c.llm&&c.llm.on&&hostKeyClean(c.llm.apiKey));}
 function hostFacts(plan,snap){
   const c=hostCfg(),tm=hostParts(plan.playAt),T=heTime(tm.h,tm.m),nx=snap.next||{},cats=plan.cats||[],F=[];
@@ -11533,6 +11535,7 @@ async function hostLLMWrite(plan,snap){
     'סוגי התוכן לכלול (לפי הסדר): '+cats.map(x=>HOST_LLM_CATS[x]||x).join(', '),
     'עובדות:',...(facts.length?facts.map(f=>'- '+f):['- (אין עובדות נוספות)']),
     ...(recent.length?['','הכרזות אחרונות (לא לחזור על הניסוחים שלהן):',...recent]:[]),
+    ...(hostTagsOn()?['','תגיות הבעה: מותר להוסיף 1 עד 3 תגיות הבעה של ElevenLabs v3 — מילה או שתיים באנגלית בסוגריים מרובעים, לפני המשפט שהן משפיעות עליו, למשל [warmly] [excited] [cheerful] [softly] [smiling] [laughs softly]. רק כשהן משרתות את הטון, בלי להגזים.']:[]),
     '','כתוב עכשיו את ההכרזה.'].join('\n');
   const model=c.llm.model||'claude-opus-5-5';
   const body={model,max_tokens:16000,output_config:{effort:'low'},
@@ -11545,10 +11548,13 @@ async function hostLLMWrite(plan,snap){
   t=t.replace(/^["'״”“]+|["'״”“]+$/g,'').replace(/[*_#`]/g,'').replace(/\s+/g,' ').trim();
   // 🛡 בדיקת-איכות: בלי סוגריים/אימוג'ים, אורך סביר, ושם השיר הבא מופיע כפי שהוא
   if(!t)throw new Error('Claude החזיר טקסט ריק');
-  if(/[\[\]{}<>]|\p{Extended_Pictographic}/u.test(t))throw new Error('הטקסט כלל סימנים שאסור להקריא');
+  const tagRe=/\[[a-z][a-z ]{1,24}\]/gi;
+  if(!hostTagsOn())t=t.replace(tagRe,'').replace(/\s+/g,' ').trim();
+  if((t.match(tagRe)||[]).length>4)throw new Error('יותר מדי תגיות הבעה');
+  if(/[\[\]{}<>]|\p{Extended_Pictographic}/u.test(t.replace(tagRe,'')))throw new Error('הטקסט כלל סימנים שאסור להקריא');
   if(t.length>420)throw new Error('הטקסט ארוך מדי');
   const nx=snap.next||{};
-  if((cats.includes('song')||cats.includes('artist'))&&nx.title&&!t.includes(nx.title))throw new Error('שם השיר הבא לא הופיע כמו שהוא');
+  if((cats.includes('song')||cats.includes('artist'))&&nx.title&&!t.replace(tagRe,'').replace(/\s+/g,' ').includes(nx.title))throw new Error('שם השיר הבא לא הופיע כמו שהוא');
   c.llm.day!==hostParts(Date.now()).day&&(c.llm.day=hostParts(Date.now()).day,c.llm.calls=0);
   c.llm.calls=(c.llm.calls||0)+1;
   hostSetStatus('llm',true,'כתב בהצלחה · '+(j.model||model)+' · היום: '+c.llm.calls);
@@ -11618,8 +11624,9 @@ async function hostTTS(text,pk){
   const c=hostCfg(),P=c.pres[pk];
   {const kp=hostKeyProblem(c.apiKey);if(kp)throw Object.assign(new Error(kp),{status:401});}
   if(!String(P.voice||'').trim())throw new Error('חסר Voice ID ל'+P.name);
+  if(!/v3/i.test(String(c.model||'')))text=String(text).replace(/\[[a-z][a-z ]{1,24}\]/gi,'').replace(/\s+/g,' ').trim();   // תגיות הבעה רק ל-v3
   const url='https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(String(P.voice).trim())+'?output_format='+encodeURIComponent(c.fmt||'mp3_44100_128');
-  let stab=+P.stability;if(c.model==='eleven_v3')stab=[0,0.5,1].reduce((a,b)=>Math.abs(b-stab)<Math.abs(a-stab)?b:a);
+  let stab=+P.stability;if(/v3/i.test(String(c.model||'')))stab=[0,0.5,1].reduce((a,b)=>Math.abs(b-stab)<Math.abs(a-stab)?b:a);
   const full={text,model_id:c.model,voice_settings:{stability:stab,similarity_boost:+P.similarity,style:+P.style,use_speaker_boost:true,speed:+P.speed||1}};
   if(c.langCode)full.language_code='he';
   try{return await hostElPost(url,full,hostKeyClean(c.apiKey));}
@@ -11632,19 +11639,86 @@ async function hostTTS(text,pk){
     throw e;
   }
 }
+// בקשה כללית ל-ElevenLabs (fetch, ואם נחסם — curl)
+async function hostElReq(method,path,body){
+  const c=hostCfg(),key=hostKeyClean(c.apiKey),url='https://api.elevenlabs.io'+path;
+  const H={'xi-api-key':key,'Accept':'application/json'};if(body)H['Content-Type']='application/json';
+  const fin=(code,t)=>{let j=null;try{j=JSON.parse(t);}catch(e){}
+    if(code>=200&&code<300)return j||{};
+    const m=hostErrMsg(t);throw Object.assign(new Error((hostErrHe(code,m)||'ElevenLabs '+code)+' · '+m),{status:code});};
+  try{const r=await fetch(url,{method,headers:H,body:body?JSON.stringify(body):undefined});return fin(r.status,await r.text());}
+  catch(e){if(e.status)throw e;}
+  if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין חיבור ל-ElevenLabs');
+  const dir=await hostTmp(),id=Date.now()+'-'+Math.random().toString(36).slice(2,7),of=dir+'/el-'+id+'.json',bf=dir+'/el-req-'+id+'.json';
+  if(body)await FS().writeFile(bf,JSON.stringify(body));
+  try{const{code,ab}=await hostCurl('-X '+method+' "'+url+'" -H "xi-api-key: '+key+'" -H "Accept: application/json"'+(body?' -H "Content-Type: application/json" --data-binary "@'+bf+'"':''),of);
+    return fin(code,new TextDecoder().decode(ab||new ArrayBuffer(0)));}
+  finally{if(body)try{await FS().remove(bf);}catch(e){}}
+}
 async function hostLoadVoices(){
   const c=hostCfg();{const kp=hostKeyProblem(c.apiKey);if(kp){hostSetStatus('el',false,kp);toast('🔑 '+kp.split('.')[0]);return;}}
   hostSetStatus('el',null,'בודק חיבור…');
-  let j=null,err='';
-  try{const r=await fetch('https://api.elevenlabs.io/v1/voices',{headers:{'xi-api-key':hostKeyClean(c.apiKey)}});
-    if(r.ok)j=await r.json();else{const m=hostErrMsg(await r.text());err=(hostErrHe(r.status,m)||'ElevenLabs '+r.status)+' · '+m;}}catch(e){err='';}
-  if(!j&&!err&&window.Neutralino&&Neutralino.os){
-    try{const{code,ab}=await hostCurl('"https://api.elevenlabs.io/v1/voices" -H "xi-api-key: '+hostKeyClean(c.apiKey)+'"',(await hostTmp())+'/host-voices-'+Date.now()+'.json');
-      const t=new TextDecoder().decode(ab||new ArrayBuffer(0));if(code===200)j=JSON.parse(t);else err='ElevenLabs '+code+': '+hostErrMsg(t);}catch(e){err=String(e.message||e);}}
-  if(!j){hostSetStatus('el',false,err||'אין חיבור');return;}
-  HOST.voices=(j.voices||[]).map(v=>({id:v.voice_id,name:v.name,g:(v.labels&&v.labels.gender)||''}));
-  hostSetStatus('el',true,'מחובר · '+HOST.voices.length+' קולות בחשבון');
+  let msgs=[];
+  try{const j=await hostElReq('GET','/v1/voices');
+    HOST.voices=(j.voices||[]).map(v=>({id:v.voice_id,name:v.name,g:(v.labels&&v.labels.gender)||''}));msgs.push(HOST.voices.length+' קולות בחשבון');}
+  catch(e){msgs.push('קולות: '+e.message);}
+  // 🆕 המודלים שבחשבון — כולל גרסאות חדשות; מסמנים מי תומך בעברית
+  try{const j=await hostElReq('GET','/v1/models');
+    HOST.models=(Array.isArray(j)?j:(j.models||[])).filter(m=>m&&m.model_id&&m.can_do_text_to_speech!==false).map(m=>({id:m.model_id,name:m.name||m.model_id,
+      he:(m.languages||[]).some(l=>/^he/i.test(l.language_id||'')||/hebrew/i.test(l.name||''))}))
+      .sort((a,b)=>(b.he-a.he)||String(b.id).localeCompare(String(a.id)));
+    msgs.push(HOST.models.filter(m=>m.he).length+' מודלים עם עברית');}
+  catch(e){msgs.push('מודלים: '+e.message);}
+  const ok=HOST.voices.length>0||HOST.models.length>0;
+  hostSetStatus('el',ok,(ok?'מחובר · ':'')+msgs.join(' · '));
   hostRenderUI();
+}
+/* 🔎 VER 1090: חיפוש קולות עבריים בספרייה הציבורית של ElevenLabs והוספה לחשבון */
+const HOST_PRESETS={energetic:{n:'⚡ שדרן אנרגטי',stability:0,similarity:0.8,style:0.6,speed:1.05},
+  warm:{n:'☕ חם ורגוע',stability:0.5,similarity:0.8,style:0.35,speed:0.97},news:{n:'📰 חדשותי',stability:1,similarity:0.85,style:0.1,speed:1}};
+function hostPreset(k,p){const P=hostCfg().pres[k],x=HOST_PRESETS[p];if(!x)return;Object.assign(P,{stability:x.stability,similarity:x.similarity,style:x.style,speed:x.speed});save();hostRenderUI();toast(x.n+' — '+P.name);}
+async function hostVoiceSearch(){
+  const c=hostCfg();{const kp=hostKeyProblem(c.apiKey);if(kp){toast('🔑 '+kp.split('.')[0]);return;}}
+  showModal(`<h3>🔎 קולות עבריים בספרייה של ElevenLabs</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <select id="hvs-g"><option value="">כל הקולות</option><option value="female">👩 נשיים</option><option value="male">👨 גבריים</option></select>
+      <input id="hvs-q" type="text" placeholder="חיפוש (למשל: radio, narrator, warm)" style="flex:1;min-width:160px">
+      <button class="btn" id="hvs-go">חפש</button></div>
+    <div id="hvs-res" style="max-height:58vh;overflow:auto"><div class="empty">מחפש…</div></div>
+    <div id="modal-actions"><button class="btn" onclick="closeModal()">סגור</button></div>`,()=>{
+    const run=async()=>{
+      const res=document.getElementById('hvs-res');res.innerHTML='<div class="empty">מחפש…</div>';
+      const g=document.getElementById('hvs-g').value,q=document.getElementById('hvs-q').value.trim();
+      try{
+        const j=await hostElReq('GET','/v1/shared-voices?page_size=40&language=he'+(g?'&gender='+g:'')+(q?'&search='+encodeURIComponent(q):''));
+        const L=(j.voices||[]);HOST._shared=L;
+        res.innerHTML=L.length?L.map((v,i)=>`<div class="card" style="padding:10px;margin-bottom:8px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <b>${esc(v.name||'')}</b><span class="hint">${esc([v.gender==='female'?'נשי':v.gender==='male'?'גברי':'',v.age,v.accent,v.use_case,v.descriptive].filter(Boolean).join(' · '))}</span>
+            <span style="margin-inline-start:auto;display:flex;gap:6px">
+              ${v.preview_url?`<button class="btn small" type="button" onclick="hostPv('${esc(v.preview_url)}')">▶ האזן</button>`:''}
+              <button class="btn small" type="button" onclick="hostVoiceAdd(${i},'f')">➕ ל${esc(c.pres.f.name)}</button>
+              <button class="btn small" type="button" onclick="hostVoiceAdd(${i},'m')">➕ ל${esc(c.pres.m.name)}</button></span></div>
+          ${v.description?`<div class="hint" style="margin-top:4px">${esc(String(v.description).slice(0,180))}</div>`:''}</div>`).join('')
+          :'<div class="empty">לא נמצאו קולות — נסה בלי מילת חיפוש</div>';
+      }catch(e){res.innerHTML='<div class="empty">⚠️ '+esc(e.message)+'</div>';}
+    };
+    document.getElementById('hvs-go').onclick=run;document.getElementById('hvs-g').onchange=run;
+    document.getElementById('hvs-q').onkeydown=e=>{if(e.key==='Enter')run();};
+    run();
+  });
+}
+function hostPv(u){try{if(HOST._pv)HOST._pv.pause();}catch(e){}const a=new Audio(u);HOST._pv=a;a.play().catch(()=>toast('⚠️ ההאזנה לא נטענה'));}
+async function hostVoiceAdd(i,k){
+  const v=(HOST._shared||[])[i];if(!v)return;const c=hostCfg();
+  toast('⏳ מוסיף את '+v.name+' לחשבון…');
+  try{
+    let id=v.voice_id;
+    try{const j=await hostElReq('POST','/v1/voices/add/'+encodeURIComponent(v.public_owner_id)+'/'+encodeURIComponent(v.voice_id),{new_name:(c.pres[k].name+' — '+v.name).slice(0,60)});if(j&&j.voice_id)id=j.voice_id;}
+    catch(e){if(!/already|exists/i.test(e.message))throw e;}   // כבר בחשבון — משתמשים במזהה
+    c.pres[k].voice=id;save();closeModal();hostRenderUI();
+    toast('✅ '+v.name+' הוא עכשיו הקול של '+c.pres[k].name+' — לחץ "שמע דוגמה"');
+  }catch(e){toast('⚠️ '+e.message);hostSetStatus('el',false,e.message);}
 }
 
 /* ---------------- 7. Audio Queue ---------------- */
@@ -11800,7 +11874,8 @@ function hostPresCard(k){
     <div class="setrow"><div class="lbl">דמיון לקול (Similarity)</div>${hostInp('pres.'+k+'.similarity',P.similarity,'range','min="0" max="1" step="0.05"')}</div>
     <div class="setrow"><div class="lbl">סגנון (Style)<small>כמה "רדיו" ודרמטי</small></div>${hostInp('pres.'+k+'.style',P.style,'range','min="0" max="1" step="0.05"')}</div>
     <div class="setrow"><div class="lbl">מהירות דיבור</div>${hostInp('pres.'+k+'.speed',P.speed,'range','min="0.7" max="1.2" step="0.05"')}</div>
-    <div class="setrow"><div class="lbl"></div><button class="btn" type="button" onclick="hostSample('${k}')">🎧 שמע דוגמה</button></div></div>`;
+    <div class="setrow"><div class="lbl">סגנון מוכן</div><div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(HOST_PRESETS).map(([p,x])=>`<button class="btn small" type="button" onclick="hostPreset('${k}','${p}')">${x.n}</button>`).join('')}</div></div>
+    <div class="setrow"><div class="lbl">${(HOST.voices.find(v=>v.id===P.voice)||{}).name?'קול: <b>'+esc(HOST.voices.find(v=>v.id===P.voice).name)+'</b>':''}</div><button class="btn" type="button" onclick="hostSample('${k}')">🎧 שמע דוגמה</button></div></div>`;
 }
 function hostRenderUI(){
   const root=document.getElementById('host-root');if(!root||!S)return;
@@ -11817,10 +11892,15 @@ function hostRenderUI(){
   <div class="card"><h3>🔑 ElevenLabs</h3>
     <div class="setrow"><div class="lbl">מפתח API<small>מתחיל ב-<b>sk_</b>. יוצרים ב-ElevenLabs: Developers ← API Keys ← Create API Key, ומעתיקים מיד (מוצג פעם אחת בלבד). "Key ID" שמופיע ברשימה — הוא <b>לא</b> המפתח. נשמר רק במחשב הזה.</small></div>${hostInp('apiKey',c.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
     <div class="setrow"><div class="lbl"><small>${c.apiKey?('🔎 המפתח השמור מתחיל ב: <b dir="ltr">'+esc(hostKeyClean(c.apiKey).slice(0,6))+'…</b> · '+hostKeyClean(c.apiKey).length+' תווים'+(/^sk_/i.test(hostKeyClean(c.apiKey))?' ✅':' — ⚠️ מפתח אמיתי מתחיל ב-sk_')):'עוד לא הוזן מפתח'}</small></div></div>
-    <div class="setrow"><div class="lbl">מודל<small>לעברית: Eleven v3. אם החשבון לא תומך — נסה מודל אחר; השגיאה המדויקת תופיע למעלה</small></div>${hostSel('model',c.model,[['eleven_v3','Eleven v3 (מומלץ לעברית)'],['eleven_multilingual_v2','Multilingual v2'],['eleven_flash_v2_5','Flash v2.5 (מהיר)'],['eleven_turbo_v2_5','Turbo v2.5']])}</div>
+    <div class="setrow"><div class="lbl">מודל<small>${HOST.models.length?'הרשימה נמשכה מהחשבון שלך (כולל גרסאות חדשות) · ✓ = תומך בעברית':'לחץ "בדוק חיבור" כדי למשוך את רשימת המודלים העדכנית מהחשבון'}</small></div>
+      <div><datalist id="host-models">${(HOST.models.length?HOST.models:[{id:'eleven_v3',name:'Eleven v3',he:true},{id:'eleven_multilingual_v2',name:'Multilingual v2'},{id:'eleven_flash_v2_5',name:'Flash v2.5'}]).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}${m.he?' ✓ עברית':''}</option>`).join('')}</datalist>
+      ${hostInp('model',c.model,'text','list="host-models" style="width:230px;direction:ltr"')}</div></div>
+    <div class="setrow"><div class="lbl">תגיות הבעה (Eleven v3)<small>Claude מוסיף [warmly] / [excited] וכו׳ — הקול מקבל רגש ואינטונציה של שדרן. פועל רק במודלי v3</small></div>${hostInp('tags',c.tags!==false,'check')}</div>
     <div class="setrow"><div class="lbl">איכות קובץ</div>${hostSel('fmt',c.fmt,[['mp3_44100_128','MP3 44.1kHz 128k (תואם לשידור)'],['mp3_44100_192','MP3 44.1kHz 192k'],['mp3_22050_32','MP3 22kHz 32k (חסכוני)']])}</div>
     <div class="setrow"><div class="lbl">לשלוח language_code=he<small>מסייע למודלים שתומכים בו; אם ElevenLabs דוחה — התוכנה מנסה שוב בלעדיו</small></div>${hostInp('langCode',c.langCode,'check')}</div>
-    <div class="setrow"><div class="lbl"></div><button class="btn" type="button" onclick="hostLoadVoices()">🔌 בדוק חיבור וטען קולות</button></div></div>
+    <div class="setrow"><div class="lbl"><small>💡 קולות באנגלית קוראים עברית במבטא זר. לשדרנות מקצועית — בחר קולות של דוברי עברית:</small></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="hostLoadVoices()">🔌 בדוק חיבור וטען קולות ומודלים</button>
+      <button class="btn primary" type="button" onclick="hostVoiceSearch()">🔎 מצא קולות עבריים</button></div></div></div>
   <div class="card"><h3 style="display:flex;align-items:center;gap:8px">✍️ כתיבה עשירה — Claude <span style="margin-inline-start:auto">${hostInp('llm.on',c.llm.on,'check')}</span></h3>
     <div class="hint" style="margin-bottom:8px">כשפעיל: Claude כותב כל הכרזה מחדש מתוך העובדות האמיתיות בלבד (שיר, אמן, שעה, מזג אוויר, הודעות). אם הוא לא זמין או שהטקסט לא עבר בדיקה — נלקח טקסט מהספרייה, והשידור לא מחכה.</div>
     <div class="setrow"><div class="lbl">מפתח API של Anthropic<small>מתחיל ב-<b>sk-ant-</b>. יוצרים ב-console.anthropic.com ← API Keys. נשמר רק במחשב הזה. ${c.llm.apiKey?'🔎 שמור: <b dir="ltr">'+esc(hostKeyClean(c.llm.apiKey).slice(0,10))+'…</b>'+(/^sk-ant-/.test(hostKeyClean(c.llm.apiKey))?' ✅':' ⚠️'):''}</small></div>${hostInp('llm.apiKey',c.llm.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
@@ -11920,7 +12000,7 @@ function hostPreviewNow(){
 }
 function hostSample(k){
   const c=hostCfg(),P=c.pres[k];
-  const text=hostFill(k==='f'?'שלום, כאן {name} ב{station}. {אני שמח|אני שמחה} להיות איתכם — ועכשיו, מוזיקה טובה.':'שלום, כאן {name} ב{station}. {אני שמח|אני שמחה} להיות איתכם — ועכשיו, מוזיקה טובה.',{name:P.name,station:hostStation()},k);
+  const text=(hostTagsOn()?'[warmly] ':'')+hostFill('שלום, כאן {name} ב{station}. {אני שמח|אני שמחה} להיות איתכם הערב — '+(hostTagsOn()?'[excited] ':'')+'ועכשיו, מוזיקה טובה!',{name:P.name,station:hostStation()},k);
   const h=hostHist({pres:k,cats:[],text,status:'generating'});
   hostTTS(text,k).then(async ab=>{initGraph();const buf=await ctx.decodeAudioData(ab.slice(0));
     const t=hostMakeTrack(ab,buf,{presName:P.name,pres:k,cats:[],text,histId:h.id});h.trackId=t.id;h.dur=+buf.duration.toFixed(1);h.status='preview';
