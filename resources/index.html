@@ -5196,7 +5196,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1085', APP_BUILD='2026-11-28';
+const APP_VER='VER 1086', APP_BUILD='2026-11-29';
 async function init(){
   Neutralino.init();
   try{
@@ -11470,6 +11470,22 @@ function hostCompose(plan,snap){
 
 /* ---------------- 5. ElevenLabs ---------------- */
 function hostSetStatus(k,ok,msg){HOST.status[k]={ok,msg:String(msg||''),at:Date.now()};hostRenderSoon();}
+// 🔑 VER 1086: מפתח אמיתי של ElevenLabs מתחיל ב-sk_ — אחרת זה כנראה "מזהה המפתח" (Key ID)
+function hostKeyProblem(k){
+  k=String(k||'').trim();
+  if(!k)return'חסר מפתח API של ElevenLabs';
+  if(!/^sk_/.test(k))return'זה לא המפתח עצמו (כנראה הודבק "מזהה המפתח"). מפתח אמיתי מתחיל ב-sk_ ומוצג פעם אחת בלבד כשיוצרים אותו: ElevenLabs ← Developers ← API Keys ← Create API Key';
+  return null;
+}
+function hostErrHe(status,msg){
+  if(/API key ID used as API key/i.test(msg))return'הודבק "מזהה המפתח" במקום המפתח עצמו — צור מפתח חדש (מתחיל ב-sk_) והדבק אותו';
+  if(status===401)return'המפתח לא תקין או בוטל — צור מפתח חדש ב-ElevenLabs';
+  if(/quota|credits|insufficient/i.test(msg))return'נגמרו הקרדיטים בחשבון ElevenLabs';
+  if(/voice.*(not found|does not exist)/i.test(msg)||status===404)return'ה-Voice ID לא קיים בחשבון — בחר קול מהרשימה אחרי "בדוק חיבור"';
+  if(/model/i.test(msg)&&status>=400&&status<500)return'המודל לא זמין בחשבון — נסה מודל אחר';
+  if(status===429)return'יותר מדי בקשות — ננסה שוב עוד מעט';
+  return'';
+}
 function hostErrMsg(t){try{const j=JSON.parse(t);const d=j.detail;return String(typeof d==='string'?d:(d&&(d.message||d.status))||JSON.stringify(j)).slice(0,200);}catch(e){return String(t||'').slice(0,200);}}
 async function hostTmp(){let d=null;try{d=await mtTmpDir();}catch(e){}return d||String(BASE).replace(/\\/g,'/');}
 async function hostCurl(args,outFile){
@@ -11484,21 +11500,21 @@ async function hostElPost(url,body,key){
   try{
     const r=await fetch(url,{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify(body)});
     if(r.ok){const ab=await r.arrayBuffer();if(ab.byteLength>800)return ab;throw Object.assign(new Error('ElevenLabs החזיר קובץ ריק'),{status:200});}
-    const t=await r.text().catch(()=>'');throw Object.assign(new Error('ElevenLabs '+r.status+': '+hostErrMsg(t)),{status:r.status});
+    const t=await r.text().catch(()=>'');const m=hostErrMsg(t);throw Object.assign(new Error((hostErrHe(r.status,m)||'ElevenLabs '+r.status)+' · '+m),{status:r.status});
   }catch(e){if(e.status)throw e;}   // רק כשל-רשת/חסימת-דפדפן ממשיך ל-curl
   if(!(window.Neutralino&&Neutralino.os&&Neutralino.os.execCommand))throw new Error('אין חיבור ל-ElevenLabs (הדפדפן חסם ואין curl)');
   const dir=await hostTmp(),id=Date.now()+'-'+Math.random().toString(36).slice(2,7),bf=dir+'/host-req-'+id+'.json',of=dir+'/host-out-'+id+'.mp3';
   await FS().writeFile(bf,JSON.stringify(body));
   try{
     const{code,ab}=await hostCurl('-X POST "'+url+'" -H "xi-api-key: '+String(key).replace(/[^\w-]/g,'')+'" -H "Content-Type: application/json" -H "Accept: audio/mpeg" --data-binary "@'+bf+'"',of);
-    if(code!==200){let m='';try{m=new TextDecoder().decode(ab||new ArrayBuffer(0));}catch(e){}throw Object.assign(new Error('ElevenLabs '+code+': '+hostErrMsg(m)),{status:code});}
+    if(code!==200){let m='';try{m=hostErrMsg(new TextDecoder().decode(ab||new ArrayBuffer(0)));}catch(e){}throw Object.assign(new Error((hostErrHe(code,m)||'ElevenLabs '+code)+' · '+m),{status:code});}
     if(!ab||ab.byteLength<800)throw new Error('ElevenLabs החזיר קובץ ריק');
     return ab;
   }finally{try{await FS().remove(bf);}catch(e){}}
 }
 async function hostTTS(text,pk){
   const c=hostCfg(),P=c.pres[pk];
-  if(!String(c.apiKey||'').trim())throw new Error('חסר מפתח API של ElevenLabs');
+  {const kp=hostKeyProblem(c.apiKey);if(kp)throw Object.assign(new Error(kp),{status:401});}
   if(!String(P.voice||'').trim())throw new Error('חסר Voice ID ל'+P.name);
   const url='https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(String(P.voice).trim())+'?output_format='+encodeURIComponent(c.fmt||'mp3_44100_128');
   let stab=+P.stability;if(c.model==='eleven_v3')stab=[0,0.5,1].reduce((a,b)=>Math.abs(b-stab)<Math.abs(a-stab)?b:a);
@@ -11507,7 +11523,7 @@ async function hostTTS(text,pk){
   try{return await hostElPost(url,full,c.apiKey.trim());}
   catch(e){
     // שדה אופציונלי שהמודל לא מקבל → נסיון נוסף בבקשה מינימלית
-    if(e.status>=400&&e.status<500&&e.status!==401&&e.status!==429){
+    if(e.status>=400&&e.status<500&&e.status!==401&&e.status!==429&&!/מזהה המפתח|sk_/.test(e.message)){
       try{dlog('sys','🎙 ElevenLabs דחה הגדרות — נסיון מינימלי',{status:e.status,msg:e.message});}catch(x){}
       return await hostElPost(url,{text,model_id:c.model},c.apiKey.trim());
     }
@@ -11515,11 +11531,11 @@ async function hostTTS(text,pk){
   }
 }
 async function hostLoadVoices(){
-  const c=hostCfg();if(!String(c.apiKey||'').trim()){toast('🔑 הדבק קודם מפתח API');return;}
+  const c=hostCfg();{const kp=hostKeyProblem(c.apiKey);if(kp){hostSetStatus('el',false,kp);toast('🔑 '+kp.split('.')[0]);return;}}
   hostSetStatus('el',null,'בודק חיבור…');
   let j=null,err='';
   try{const r=await fetch('https://api.elevenlabs.io/v1/voices',{headers:{'xi-api-key':c.apiKey.trim()}});
-    if(r.ok)j=await r.json();else err='ElevenLabs '+r.status+': '+hostErrMsg(await r.text());}catch(e){err='';}
+    if(r.ok)j=await r.json();else{const m=hostErrMsg(await r.text());err=(hostErrHe(r.status,m)||'ElevenLabs '+r.status)+' · '+m;}}catch(e){err='';}
   if(!j&&!err&&window.Neutralino&&Neutralino.os){
     try{const{code,ab}=await hostCurl('"https://api.elevenlabs.io/v1/voices" -H "xi-api-key: '+c.apiKey.trim().replace(/[^\w-]/g,'')+'"',(await hostTmp())+'/host-voices-'+Date.now()+'.json');
       const t=new TextDecoder().decode(ab||new ArrayBuffer(0));if(code===200)j=JSON.parse(t);else err='ElevenLabs '+code+': '+hostErrMsg(t);}catch(e){err=String(e.message||e);}}
@@ -11692,7 +11708,7 @@ function hostRenderUI(){
   <datalist id="host-voices">${HOST.voices.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}${v.g?' ('+esc(v.g)+')':''}</option>`).join('')}</datalist>
   <div class="card" id="host-live"></div>
   <div class="card"><h3>🔑 ElevenLabs</h3>
-    <div class="setrow"><div class="lbl">מפתח API<small>נשמר רק במחשב הזה (בקובץ ההגדרות של התוכנה)</small></div>${hostInp('apiKey',c.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
+    <div class="setrow"><div class="lbl">מפתח API<small>מתחיל ב-<b>sk_</b>. יוצרים ב-ElevenLabs: Developers ← API Keys ← Create API Key, ומעתיקים מיד (מוצג פעם אחת בלבד). "Key ID" שמופיע ברשימה — הוא <b>לא</b> המפתח. נשמר רק במחשב הזה.</small></div>${hostInp('apiKey',c.apiKey,'password','style="width:300px;direction:ltr" autocomplete="off"')}</div>
     <div class="setrow"><div class="lbl">מודל<small>לעברית: Eleven v3. אם החשבון לא תומך — נסה מודל אחר; השגיאה המדויקת תופיע למעלה</small></div>${hostSel('model',c.model,[['eleven_v3','Eleven v3 (מומלץ לעברית)'],['eleven_multilingual_v2','Multilingual v2'],['eleven_flash_v2_5','Flash v2.5 (מהיר)'],['eleven_turbo_v2_5','Turbo v2.5']])}</div>
     <div class="setrow"><div class="lbl">איכות קובץ</div>${hostSel('fmt',c.fmt,[['mp3_44100_128','MP3 44.1kHz 128k (תואם לשידור)'],['mp3_44100_192','MP3 44.1kHz 192k'],['mp3_22050_32','MP3 22kHz 32k (חסכוני)']])}</div>
     <div class="setrow"><div class="lbl">לשלוח language_code=he<small>מסייע למודלים שתומכים בו; אם ElevenLabs דוחה — התוכנה מנסה שוב בלעדיו</small></div>${hostInp('langCode',c.langCode,'check')}</div>
@@ -11739,7 +11755,7 @@ function hostRenderUI(){
   <div class="card"><h3>📜 היסטוריית הכרזות</h3><div id="host-hist"></div></div>`;
   if(!root._b){root._b=1;
     const onCh=e=>{const el=e.target.closest('[data-hp]');if(!el)return;
-      let v=el.type==='checkbox'?el.checked:el.value;if(el.dataset.num)v=+v;
+      let v=el.type==='checkbox'?el.checked:el.value;if(el.dataset.num)v=+v;if(el.dataset.hp==='apiKey')v=String(v).trim();
       hostSetPath(el.dataset.hp,v);
       const hv=root.querySelector('[data-hv="'+el.dataset.hp+'"]');if(hv)hv.textContent=v;
       if(e.type==='change'&&/^(pres\.\w\.name|rotMode)$/.test(el.dataset.hp))hostRenderUI();
