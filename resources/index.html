@@ -3170,6 +3170,7 @@ function ijOnItemStart(el,item,t,prevKind){
   if(IJ.playing)ijRelease(true);                      // פריט חדש — האות הקודם לא ממשיך עליו
   try{
     if(!(t&&t.type==='song'&&item.kind==='song'))return;
+    if(typeof HOST!=='undefined'&&HOST.ready&&HOST.ready.nextId===t.id&&hostCfg().mode==='talkover')return;   // 🎚 הקריין מדבר על הפתיח הזה
     const c=ijCfg();if(!c.on)return;
     if(prevKind!=='song')return;                      // רק מעבר שיר→שיר (לא אחרי פרסומות/חדשות)
     S.ijSongs=(S.ijSongs||0)+1;
@@ -5196,7 +5197,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1095', APP_BUILD='2026-11-30';
+const APP_VER='VER 1096', APP_BUILD='2026-11-30';
 async function init(){
   Neutralino.init();
   try{
@@ -11163,6 +11164,7 @@ function hostCfg(){
     pres:{f:{on:true,name:'נועה',voice:'21m00Tcm4TlvDq8ikWAM',stability:0.5,similarity:0.75,style:0.35,speed:1},
           m:{on:true,name:'איתי',voice:'pNInz6obpgDQGcFmaJgB',stability:0.5,similarity:0.75,style:0.25,speed:1}},
     rotMode:'percent',femalePct:50,windows:[],
+    mode:'talkover',talkDuck:20,gapMs:180,talkDelay:0.8,
     activeFrom:'06:00',activeTo:'23:59',maxPerHour:6,minSongs:2,length:'auto',lookahead:90,repeatHours:6,boostDb:1,
     tz:'America/New_York',city:'מיאמי',lat:25.7617,lon:-80.1918,unit:'C',
     cats:{
@@ -11616,6 +11618,7 @@ async function hostLLMWrite(plan,snap){
   const user=['מגיש/ה: '+P.name+' — '+(plan.pres==='f'?'אישה: דברי בלשון נקבה':'גבר: דבר בלשון זכר'),
     'תחנה: '+hostStation(),'מיקום הקהל: '+c.city,
     'אורך: '+((c.llm.creative?HOST_LEN_CR:HOST_LEN_HE)[plan.len]||HOST_LEN_HE.medium),
+    ...(c.mode==='talkover'&&(cats.includes('song')||cats.includes('artist'))?['שים לב: הטקסט נאמר מעל הפתיח של השיר הבא — השיר כבר מתחיל להתנגן ברקע בזמן שאתה מדבר. דבר עליו בהווה ("הנה", "מתנגן עכשיו", "ברקע"), וסיים בשמו כשהשירה עומדת להתחיל.']:[]),
     ...(c.llm.creative?['סגנון: שדרן/ית עם אישיות — חום, הומור עדין וקריצה, משפט אחד שיוצר חיבור עם המאזינים. אבל בלי להמציא עובדות ובלי להגזים.']:[]),
     'סוגי התוכן לכלול (לפי הסדר): '+[...(plan.len!=='short'&&Math.random()<0.2?['self']:[]),...(plan.nowPlaying?['now']:cats)].map(x=>HOST_LLM_CATS[x]||x).join(', '),
     'עובדות:',...(facts.length?facts.map(f=>'- '+f):['- (אין עובדות נוספות)']),
@@ -11862,7 +11865,8 @@ async function hostGenerate(plan,snap,opt){
     HOST.fails=0;hostSetStatus('el',true,'הוקלט בהצלחה ('+h.dur+'ש׳)');
     try{logPlay('info','🎙 מגיש AI — הוקלט: '+text,c.pres[plan.pres].name);}catch(e){}
     if(opt&&opt.preview){h.status='preview';hostPreviewPlay(t);}
-    else{h.status='ready';HOST.ready={t,forStart:snap.startedAt,nextId:snap.next&&snap.next.id,h};}
+    else{h.status='ready';HOST.ready={t,buf,forStart:snap.startedAt,nextId:snap.next&&snap.next.id,h};
+      if(hostCfg().mode==='talkover')hostDecide(snap,'✅ מוכן — הקריין ידבר מעל הפתיח של השיר הבא',true);}
   }catch(e){
     h.status='error';h.note=String(e&&e.message||e);hostDecide(snap,'⚠️ ההקלטה נכשלה: '+h.note.slice(0,90),false);
     HOST.fails++;HOST.retryAt=Date.now()+Math.min(300000,15000*Math.pow(2,HOST.fails-1));   // נסיון חוזר ברקע — בהדרגה
@@ -11902,12 +11906,16 @@ function hostOnItemStart(snap){
   try{window.dispatchEvent(new CustomEvent('radio:item',{detail:snap}));}catch(e){}
   if(snap.kind==='song'){st.songsSince=(st.songsSince||0)+1;for(const k of HOST_SONGCATS)st.catSongs[k]=(st.catSongs[k]||0)+1;return;}
   if(!(t&&t.type==='host'&&t.hostMeta))return;
-  const m=t.hostMeta,now=Date.now(),P=hostParts(now);
+  hostMarkAired(t.hostMeta);
+}
+function hostMarkAired(m,over){
+  const c=hostCfg(),st=c.st,now=Date.now(),P=hostParts(now);
+  // over = מעל הפתיח: השיר שעליו דיברנו כבר מתנגן — הוא נספר כשיר שעבר עד ההכרזה הבאה
   const h=c.history.find(x=>x.id===m.histId);if(h){h.status='aired';h.airedAt=now;}
-  st.songsSince=0;st.lastPres=m.pres;
+  st.songsSince=over?1:0;st.lastPres=m.pres;
   for(const cat of m.cats){
     st.catLast[cat]=now;
-    if(HOST_SONGCATS.includes(cat)){st.catSongs[cat]=0;delete st.thr[cat];}
+    if(HOST_SONGCATS.includes(cat)){st.catSongs[cat]=over?1:0;delete st.thr[cat];}
     if(cat==='id'||cat==='engage')delete st.thr[cat];
     if(cat==='time')st.timeKey=P.day+'|'+P.h;
     if(cat==='weather')st.wxKeys[P.day+'|'+P.h]=1;
@@ -11917,6 +11925,72 @@ function hostOnItemStart(snap){
   const lim=now-48*3600000;for(const k of Object.keys(st.used))if(st.used[k]<lim)delete st.used[k];
   for(const k of Object.keys(st.wxKeys).slice(0,-30))delete st.wxKeys[k];
   save();hostRenderSoon();
+}
+/* 🎚 VER 1096: מצב "מעל הפתיח" — כמו שדרן באולפן.
+   השיר הבא מתחיל כרגיל, והקול נכנס מעליו. מנתחים את ההקלטה מראש (מעטפת עוצמה כל 20ms),
+   מוצאים בדיוק איפה מדברים ואיפה נושמים, ומתזמנים מראש את עוצמת המוזיקה בגרף-השמע:
+   יורדת 80ms לפני כל מילה, עולה מיד בכל הפסקה (גם נשימה). */
+function hostSpeechSegs(buf,gap){
+  const sr=buf.sampleRate,d=buf.getChannelData(0),win=Math.max(1,Math.floor(sr*0.02)),E=[];
+  for(let i=0;i+win<=d.length;i+=win){let x=0;for(let j=i;j<i+win;j+=2)x+=d[j]*d[j];E.push(Math.sqrt(x/(win/2)));}
+  if(!E.length)return[];
+  const sorted=[...E].sort((a,b)=>a-b),p95=sorted[Math.floor(sorted.length*0.95)]||0;
+  const thr=Math.max(0.01,p95*0.12),segs=[];let cur=null;
+  E.forEach((e,i)=>{const t=i*0.02;
+    if(e>thr){if(!cur)cur={a:t,b:t+0.02};else cur.b=t+0.02;}
+    else if(cur&&t-cur.b>=gap){segs.push(cur);cur=null;}});
+  if(cur)segs.push(cur);
+  return segs.filter(s=>s.b-s.a>=0.06);
+}
+function hostDuckNode(){
+  initGraph();
+  if(HOST.duckG)return HOST.duckG;
+  const g=ctx.createGain();g.gain.value=1;
+  try{musicGain.disconnect(masterGain);}catch(e){}
+  musicGain.connect(g);g.connect(masterGain);HOST.duckG=g;return g;
+}
+function hostTalkStop(fast){
+  const T=HOST.talk;if(!T)return;HOST.talk=null;
+  try{T.src.onended=null;T.vg.gain.setTargetAtTime(0,ctx.currentTime,fast?0.05:0.15);T.src.stop(ctx.currentTime+(fast?0.25:0.6));}catch(e){}
+  try{const g=HOST.duckG;gCancel(g.gain,ctx.currentTime);g.gain.setValueAtTime(g.gain.value,ctx.currentTime);g.gain.setTargetAtTime(1,ctx.currentTime,0.15);}catch(e){}
+  hostRenderSoon();
+}
+function hostTalk(R,snap){
+  const c=hostCfg();
+  initGraph();if(ctx.state==='suspended')ctx.resume();
+  hostTalkStop(true);
+  const g=hostDuckNode(),buf=R.buf,now=ctx.currentTime,t0=now+Math.max(0.05,+c.talkDelay||0);
+  const D=Math.max(0.03,Math.min(0.8,(+c.talkDuck||20)/100)),segs=hostSpeechSegs(buf,Math.max(0.08,(+c.gapMs||180)/1000));
+  gCancel(g.gain,now);g.gain.setValueAtTime(g.gain.value,now);
+  let lastEnd=-1;
+  for(const sg of segs){
+    const a=t0+Math.max(0,sg.a-0.08),b=t0+sg.b+0.03;
+    g.gain.setTargetAtTime(D,Math.max(a,lastEnd+0.01,now),0.04);      // יורד — הקול נכנס
+    g.gain.setTargetAtTime(1,b,0.12);                                     // עולה — הפסקה / נשימה
+    lastEnd=b;
+  }
+  const src=ctx.createBufferSource();src.buffer=buf;
+  const vg=ctx.createGain();vg.gain.value=normGainOf(R.t);
+  src.connect(vg);vg.connect(masterGain);
+  src.start(t0);
+  HOST.talk={src,vg,songStart:snap.startedAt,trackId:snap.trackId,endAt:Date.now()+(t0-now+buf.duration)*1000};
+  src.onended=()=>{if(HOST.talk&&HOST.talk.src===src){HOST.talk=null;try{g.gain.setTargetAtTime(1,ctx.currentTime,0.15);}catch(e){}hostRenderSoon();}};
+  R.h.status='aired';R.h.airedAt=Date.now();
+  hostMarkAired(R.t.hostMeta,true);
+  try{logPlay('host',R.t.name,'🎚 מעל הפתיח: '+(snap.title||''));}catch(e){}
+  hostDecide(snap,'🎙 מדבר מעל הפתיח ('+segs.length+' קטעי דיבור · מוזיקה '+Math.round(D*100)+'% מתחת לקול)',true);
+}
+// מצב "מעל הפתיח": ההכרזה מחכה שהשיר הבא יתחיל ואז נכנסת מעליו
+function hostTalkCheck(snap){
+  const R=HOST.ready;
+  if(snap.startedAt===R.forStart){
+    if(snap.newsOnAir||snap.spotsPending)return hostDiscard('פרסומות/חדשות בדרך — לא קוטעים');
+    if(snap.next&&snap.next.id!==R.nextId)return hostDiscard('השיר הבא השתנה');
+    return;
+  }
+  if(snap.kind==='song'&&snap.trackId===R.nextId&&snap.status==='playing'&&Date.now()-snap.startedAt<6000){HOST.ready=null;return hostTalk(R,snap);}
+  if(snap.kind==='song'&&snap.trackId===R.nextId&&snap.status!=='playing')return;   // עוד נטען
+  hostDiscard('נכנס פריט אחר ממה שתוכנן');
 }
 function hostPreviewPlay(t){
   try{if(HOST._pv){HOST._pv.pause();}}catch(e){}
@@ -11929,7 +12003,9 @@ function hostTick(){
   const c=hostCfg(),snap=HostBridge.snapshot();
   if(snap.startedAt&&snap.startedAt!==HOST.lastSeenStart){HOST.lastSeenStart=snap.startedAt;try{hostOnItemStart(snap);}catch(e){console.warn('host item',e);}}
   if(!c.on||!snap.autoOn){if(snap.kind==='song'&&snap.remaining!=null&&snap.remaining<20)hostDecide(snap,'⏭ '+(!c.on?'המגיש כבוי (המתג הראשי)':'השידור האוטומטי לא פועל'),false);return;}
-  if(HOST.ready)return hostTryInsert(snap);
+  if(HOST.talk&&(snap.startedAt!==HOST.talk.songStart||snap.newsOnAir||snap.status==='paused'))hostTalkStop(true);
+  if(HOST.ready)return c.mode==='talkover'?hostTalkCheck(snap):hostTryInsert(snap);
+  if(HOST.talk)return;   // מדבר עכשיו — לא מכינים את הבאה באמצע
   if(HOST.busy||Date.now()<HOST.retryAt)return;
   const nearEnd=snap.remaining!=null&&snap.remaining<20&&HOST.plannedFor!==snap.startedAt;
   if(snap.kind!=='song'||snap.status!=='playing'||snap.newsOnAir||snap.spotsPending){HOST.why=snap.newsOnAir?'חדשות באוויר':snap.spotsPending?'פרסומות בתור':'ממתין לשיר';
@@ -12036,6 +12112,11 @@ function hostRenderUI(){
       ${c.windows.map((w,i)=>`<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">${hostInp('windows.'+i+'.from',w.from,'time')} עד ${hostInp('windows.'+i+'.to',w.to,'time')}
         ${hostSel('windows.'+i+'.pres',w.pres,[['f','👩 '+c.pres.f.name],['m','👨 '+c.pres.m.name]])}<button class="iconbtn" type="button" onclick="hostListDel('windows',${i})">🗑</button></div>`).join('')}
       <button class="btn small" type="button" onclick="hostListAdd('windows',{from:'06:00',to:'12:00',pres:'f'})">➕ הוסף חלון</button></div></div>
+  <div class="card"><h3>🎚 איך הקריין נכנס</h3>
+    <div class="setrow"><div class="lbl">מצב<small>מעל הפתיח = השיר הבא כבר מתנגן והקול מעליו, כמו שדרן באולפן</small></div>${hostSel('mode',c.mode,[['talkover','🎚 מעל הפתיח של השיר הבא (כמו באולפן)'],['gap','⏸ בין השירים (קול לבד)']])}</div>
+    <div class="setrow"><div class="lbl">עוצמת המוזיקה כשהקריין מדבר</div>${hostSel('talkDuck',c.talkDuck,[[10,'10% — כמעט שקט'],[15,'15%'],[20,'20% (מומלץ)'],[30,'30%'],[40,'40% — מוזיקה מורגשת']])}</div>
+    <div class="setrow"><div class="lbl">מתי המוזיקה עולה בחזרה<small>בהפסקה בדיבור — המוזיקה קופצת למעלה עד המילה הבאה</small></div>${hostSel('gapMs',c.gapMs,[[120,'בכל נשימה קצרה (0.12ש׳)'],[180,'בכל נשימה (0.18ש׳) — מומלץ'],[350,'רק בין משפטים (0.35ש׳)'],[99999,'רק בסוף הדיבור']])}</div>
+    <div class="setrow"><div class="lbl">הקריין נכנס אחרי תחילת השיר</div>${hostSel('talkDelay',c.talkDelay,[[0.3,'מיד (0.3ש׳)'],[0.8,'0.8 שנייה'],[1.5,'1.5 שניות'],[3,'3 שניות']])}</div></div>
   <div class="card"><h3>⏱ תזמון כללי</h3>
     <div class="setrow"><div class="lbl">🎙 קריין אחרי כל שיר<small>הגדרה בלחיצה: הצגת השיר הבא אחרי כל שיר, בלי מינימום שירים ובלי תקרה נמוכה לשעה</small></div>
       <button class="btn primary" type="button" onclick="hostEverySong()">🎙 אחרי כל שיר</button></div>
@@ -12076,6 +12157,7 @@ function hostRenderUI(){
       hostSetPath(el.dataset.hp,v);
       const hv=root.querySelector('[data-hv="'+el.dataset.hp+'"]');if(hv)hv.textContent=v;
       if(e.type==='change'&&/^(pres\.\w\.name|rotMode|apiKey|llm\.apiKey|llm\.on)$/.test(el.dataset.hp))hostRenderUI();
+      if(/^(talkDuck|gapMs|talkDelay)$/.test(el.dataset.hp))hostSetPath(el.dataset.hp,+el.value);
       if(e.type==='change'&&el.dataset.hp==='on')toast(v?'🎙 מגיש AI פעיל':'מגיש AI כובה');
       hostRenderLive();};
     root.addEventListener('change',onCh);root.addEventListener('input',e=>{if(e.target.type==='range')onCh(e);});
@@ -12101,7 +12183,7 @@ function hostRenderLive(){
     <div class="hint" style="line-height:1.8">
       ▶ באוויר: <b>${s.kind?esc((s.kind==='song'?'🎵 ':'')+(s.title||'—')+(s.artist?' · '+s.artist:'')):'—'}</b>${s.remaining!=null?' · נותרו '+Math.round(s.remaining)+'ש׳':''}<br>
       ⏭ הבא: <b>${s.next?esc((s.next.title||'(שם לא ידוע — לא יוצג)')+(s.next.artist?' · '+s.next.artist:'')):'—'}</b><br>
-      🎙 מצב: ${R?'✅ הכרזה מוכנה, תיכנס בסוף השיר: "'+esc(R.h.text)+'"':HOST.busy?'⏳ מקליט…':esc(HOST.why||'ממתין')}
+      🎙 מצב: ${HOST.talk?'🎚 הקריין מדבר עכשיו מעל השיר':R?(c.mode==='talkover'?'✅ הכרזה מוכנה — תיכנס מעל הפתיח של השיר הבא: "':'✅ הכרזה מוכנה, תיכנס בסוף השיר: "')+esc(R.h.text)+'"':HOST.busy?'⏳ מקליט…':esc(HOST.why||'ממתין')}
       · שירים מאז ההכרזה האחרונה: ${c.st.songsSince||0}${HOST.retryAt>Date.now()?' · נסיון חוזר בעוד '+Math.round((HOST.retryAt-Date.now())/1000)+'ש׳':''}</div>
     <div style="margin-top:10px"><b style="font-size:13px">📋 מה קרה בשירים האחרונים</b>
       ${(HOST.dec||[]).length?'<table class="lib-tbl" style="margin-top:4px"><tbody>'+(HOST.dec||[]).map(d=>{const t=new Date(d.at);return`<tr><td style="white-space:nowrap;width:70px">${pad2(t.getHours())}:${pad2(t.getMinutes())}:${pad2(t.getSeconds())}</td><td style="width:180px">${esc(d.name)}</td><td style="color:${d.ok?'inherit':'#e5484d'}">${esc(d.msg)}</td></tr>`;}).join('')+'</tbody></table>':'<div class="hint">יתמלא אחרי השיר הבא (צריך שהשידור והמגיש פעילים)</div>'}</div>
