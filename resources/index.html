@@ -5197,7 +5197,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1096', APP_BUILD='2026-11-30';
+const APP_VER='VER 1097', APP_BUILD='2026-11-30';
 async function init(){
   Neutralino.init();
   try{
@@ -12150,6 +12150,10 @@ function hostRenderUI(){
         <button class="iconbtn" type="button" onclick="hostListDel('specials',${i})">🗑</button></div>
       <textarea data-hp="specials.${i}.text" rows="2" style="width:100%;margin-top:6px" placeholder="למשל: מחר בערב — מסיבת חנוכה בקהילה. אפשר לכתוב {station}">${esc(x.text||'')}</textarea></div>`).join('')}
     <button class="btn small" type="button" onclick="hostListAdd('specials',{id:'sp'+Date.now().toString(36),on:true,text:'',from:'08:00',to:'20:00',everyMin:120})">➕ הוסף הודעה</button></div>
+  <div class="card"><h3>📦 העברה למחשב אחר</h3>
+    <div class="hint" style="margin-bottom:8px">מעביר <b>רק</b> את הגדרות המגיש: מפתחות ElevenLabs ו-Claude, קולות, פרופיל התחנה וסוגי ההכרזות. הפרסומות, השירים ושאר ההגדרות במחשב השני לא משתנים. ⚠️ הקובץ מכיל את המפתחות — העבר בדיסק-און-קי, לא בוואטסאפ/מייל.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="hostExport()">⬇️ ייצוא הגדרות המגיש</button>
+      <button class="btn" type="button" onclick="hostImport()">⬆️ ייבוא הגדרות המגיש</button></div></div>
   <div class="card"><h3>📜 היסטוריית הכרזות</h3><div id="host-hist"></div></div>`;
   if(!root._b){root._b=1;
     const onCh=e=>{const el=e.target.closest('[data-hp]');if(!el)return;
@@ -12168,6 +12172,31 @@ function hostEverySong(){
   const c=hostCfg();c.cats.song.on=true;c.cats.song.min=1;c.cats.song.max=1;c.minSongs=1;c.maxPerHour=30;
   delete c.st.thr.song;c.st.catSongs.song=Math.max(1,c.st.catSongs.song||0);save();hostRenderUI();
   toast('🎙 מעכשיו: קריין אחרי כל שיר (חוץ מלפני פרסומות/חדשות)');
+}
+/* 📦 VER 1097: העברת הגדרות המגיש בלבד למחשב אחר — בלי לגעת בפרסומות, בשירים ובשאר ההגדרות */
+async function hostExport(){
+  try{
+    const h=JSON.parse(JSON.stringify(hostCfg()));delete h.history;delete h.st;delete h.wikiCache;
+    const out={radioHost:1,ver:typeof APP_VER!=='undefined'?APP_VER:'',stationName:S.settings.stationName,host:h};
+    const p=await Neutralino.os.showSaveDialog('שמירת הגדרות המגיש',{defaultPath:'הגדרות-מגיש-AI.json',filters:[{name:'הגדרות מגיש',extensions:['json']}]});
+    if(!p)return;await FS().writeFile(p,JSON.stringify(out,null,1));
+    toast('📦 הגדרות המגיש נשמרו — כולל המפתחות. שמור את הקובץ במקום בטוח');
+  }catch(e){toast('⚠️ השמירה נכשלה');}
+}
+async function hostImport(){
+  try{
+    const ps=await Neutralino.os.showOpenDialog('בחר קובץ הגדרות מגיש',{filters:[{name:'הגדרות מגיש',extensions:['json']}]});
+    if(!ps||!ps.length)return;
+    const d=JSON.parse(await FS().readFile(ps[0]));
+    const src=d&&d.radioHost?d.host:(d&&d.host&&d.settings?d.host:null);   // גם קובץ גיבוי מלא — לוקחים ממנו רק את המגיש
+    if(!src||typeof src!=='object')throw 0;
+    if(!confirm('לייבא את הגדרות המגיש (מפתחות, קולות, פרופיל התחנה, סוגי הכרזות)?\nהפרסומות, השירים ושאר ההגדרות במחשב הזה לא ישתנו.'))return;
+    const cur=hostCfg(),keep={history:cur.history,st:cur.st,wikiCache:cur.wikiCache};
+    S.host=Object.assign({},src,keep);
+    const sn=d.stationName||(d.settings&&d.settings.stationName);if(sn)S.settings.stationName=sn;
+    hostCfg();save();try{bindSettings();}catch(e){}hostRenderUI();
+    toast('✅ הגדרות המגיש יובאו — לחץ "בדוק חיבור" כדי לוודא');
+  }catch(e){toast('⚠️ קובץ לא תקין');}
 }
 function hostListAdd(k,o){const c=hostCfg();c[k].push(o);save();hostRenderUI();}
 function hostListDel(k,i){const c=hostCfg();c[k].splice(i,1);save();hostRenderUI();}
