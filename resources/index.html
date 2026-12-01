@@ -5197,7 +5197,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1098', APP_BUILD='2026-12-01';
+const APP_VER='VER 1099', APP_BUILD='2026-12-01';
 async function init(){
   Neutralino.init();
   try{
@@ -11874,7 +11874,9 @@ async function hostGenerate(plan,snap,opt){
     HOST.fails=0;hostSetStatus('el',true,'הוקלט בהצלחה ('+h.dur+'ש׳)');
     try{logPlay('info','🎙 מגיש AI — הוקלט: '+text,c.pres[plan.pres].name);}catch(e){}
     if(opt&&opt.preview){h.status='preview';hostPreviewPlay(t);}
-    else{h.status='ready';HOST.ready={t,buf,forStart:snap.startedAt,nextId:snap.next&&snap.next.id,h};
+    else{h.status='ready';HOST.ready={t,buf,forStart:snap.startedAt,prevId:snap.trackId,nextId:snap.next&&snap.next.id,h};
+      // 🔒 נועלים את השיר הבא: אם אין שירים בתור — ה"הבא" יהיה בדיוק השיר שעליו נכתבה ההכרזה
+      try{if(hostCfg().mode==='talkover'&&snap.next&&!pending.some(x=>x&&x.kind==='song')&&!(plannedNext&&plannedNext.trackId===snap.next.id))plannedNext={trackId:snap.next.id,kind:'song',src:'🎙 מגיש AI'};}catch(e){}
       if(hostCfg().mode==='talkover')hostDecide(snap,'✅ מוכן — הקריין ידבר מעל הפתיח של השיר הבא',true);}
   }catch(e){
     h.status='error';h.note=String(e&&e.message||e);hostDecide(snap,'⚠️ ההקלטה נכשלה: '+h.note.slice(0,90),false);
@@ -12067,7 +12069,32 @@ function hostTalkCheck(snap){
   }
   if(snap.kind==='song'&&snap.trackId===R.nextId&&snap.status==='playing'&&Date.now()-snap.startedAt<6000){HOST.ready=null;return hostTalk(R,snap);}
   if(snap.kind==='song'&&snap.trackId===R.nextId&&snap.status!=='playing')return;   // עוד נטען
-  hostDiscard('נכנס פריט אחר ממה שתוכנן');
+  const planned=(trk(R.nextId)||{}).name||'?';
+  if(snap.kind==='song'&&snap.trackId&&trk(R.nextId)&&R.prevId===snap.trackId){R.forStart=snap.startedAt;return;}   // אותו שיר התחיל מחדש — ממתינים לבא
+  const t=snap.trackId&&trk(snap.trackId);
+  hostDiscard('תוכנן "'+planned+'" אבל נכנס '+(snap.kind==='song'?'"'+(snap.title||(t&&t.name)||'?')+'"':(TYPE_HE[snap.kind]||snap.kind||'?'))+((typeof current!=='undefined'&&current&&current.src)?' ('+String(current.src).slice(0,40)+')':''));
+  if(snap.kind==='song'&&snap.title&&snap.status==='playing')hostQuickIntro(snap);   // ⚡ הכרזה מהירה על השיר שבאמת נכנס
+}
+/* ⚡ VER 1099: השיר שנכנס שונה מהצפוי — מקליטים מהר הכרזה קצרה (מהספרייה, בלי Claude) על השיר שבאמת מתנגן,
+   ונכנסים מעל הפתיח שלו אם עוד לא עברו 15 שניות מתחילתו */
+async function hostQuickIntro(snap){
+  if(HOST.busy||HOST.talk)return;
+  const c=hostCfg();HOST.busy=true;
+  try{
+    const s2={...snap,next:{id:snap.trackId,kind:'song',title:snap.title,artist:snap.artist},title:null,artist:null};
+    const plan={due:['song'],len:'short',pres:hostPresFor('auto')||'f',playAt:Date.now()};
+    const text=hostCompose(plan,s2);if(!text)return;
+    const h=hostHist({pres:plan.pres,cats:plan.cats||['song'],text,status:'generating',len:'short',src:'ספרייה (מהיר — השיר שנכנס)'});
+    try{
+      const ab=await hostTTS(text,plan.pres);initGraph();const buf=await ctx.decodeAudioData(ab.slice(0));
+      const t=hostMakeTrack(ab,buf,{presName:c.pres[plan.pres].name,pres:plan.pres,cats:plan.cats||['song'],text,histId:h.id,used:plan.used||[]});
+      h.dur=+buf.duration.toFixed(1);h.trackId=t.id;
+      const now=HostBridge.snapshot();
+      if(now.startedAt===snap.startedAt&&now.status==='playing'&&Date.now()-snap.startedAt<15000&&!HOST.talk){
+        const save0=c.talkDelay;c.talkDelay=0.05;try{hostTalk({t,buf,h},now);}finally{c.talkDelay=save0;}
+      }else{h.status='discarded';h.note='השיר כבר התקדם מדי';}
+    }catch(e){h.status='error';h.note=String(e.message||e);}
+  }finally{HOST.busy=false;save();hostRenderSoon();}
 }
 function hostPreviewPlay(t){
   try{if(HOST._pv){HOST._pv.pause();}}catch(e){}
