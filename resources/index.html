@@ -3139,6 +3139,7 @@ async function ijFire(el,song,manual){
   const wait=manual?0:Math.max(0,(+c.delay||0)*1000-(Date.now()-startedAt));
   await new Promise(r=>setTimeout(r,wait));
   if(active!==el)return false;
+  if(typeof HOST!=='undefined'&&(HOST.talk||(HOST.ready&&hostCfg().mode==='talkover')))return false;   // 🎙 הקריין מדבר/עומד לדבר על השיר הזה
   IJ.el=el;IJ.j=j;IJ.playing=true;IJ.fireAt=Date.now();
   try{
     CART.onended=null;
@@ -3488,6 +3489,14 @@ function playNextInner(depth){
       item=cs;
     }
   }
+  // 🧬 VER 1101: שיר שנבחר אוטומטית לא יהיה אותו שיר (אותו שם) כמו זה שמתנגן/הסתיים הרגע — מחליפים בבחירה אחרת
+  try{
+    if(item&&item.kind==='song'&&!item.now&&!item.stream&&!/חיפוש/.test(String(item.src||''))&&current&&current.track&&current.track.type==='song'){
+      const a=songNameKey(trk(item.trackId)),b=songNameKey(current.track);
+      if(a&&a===b){const alt=pickSong();
+        if(alt&&songNameKey(trk(alt.trackId))!==b){try{dlog('play','🧬 נמנעה חזרה על אותו שיר ברצף',{name:current.track.name,src:item.src||''});}catch(e){}item=alt;}}
+    }
+  }catch(e){}
   if(!item){loading=false;setIdleUI();renderQueue();return;}
   playItem(item,depth);
 }
@@ -5220,7 +5229,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1100', APP_BUILD='2026-12-01';
+const APP_VER='VER 1101', APP_BUILD='2026-12-01';
 async function init(){
   Neutralino.init();
   try{
@@ -11914,8 +11923,7 @@ async function hostGenerate(plan,snap,opt){
     try{logPlay('info','🎙 מגיש AI — הוקלט: '+text,c.pres[plan.pres].name);}catch(e){}
     if(opt&&opt.preview){h.status='preview';hostPreviewPlay(t);}
     else{h.status='ready';HOST.ready={t,buf,forStart:snap.startedAt,prevId:snap.trackId,nextId:snap.next&&snap.next.id,h};
-      // 🔒 נועלים את השיר הבא: אם אין שירים בתור — ה"הבא" יהיה בדיוק השיר שעליו נכתבה ההכרזה
-      try{if(hostCfg().mode==='talkover'&&snap.next&&!pending.some(x=>x&&x.kind==='song')&&!(plannedNext&&plannedNext.trackId===snap.next.id))plannedNext={trackId:snap.next.id,kind:'song',src:'🎙 מגיש AI'};}catch(e){}
+      // (VER 1101: 'נעילת השיר הבא' הוסרה — כשההקלטה הסתיימה באיחור היא החזירה את השיר שכבר מתנגן)
       if(hostCfg().mode==='talkover')hostDecide(snap,'✅ מוכן — הקריין ידבר מעל הפתיח של השיר הבא',true);}
   }catch(e){
     h.status='error';h.note=String(e&&e.message||e);hostDecide(snap,'⚠️ ההקלטה נכשלה: '+h.note.slice(0,90),false);
@@ -12026,6 +12034,7 @@ function hostTalk(R,snap,opt){
   const c=hostCfg(),free=!!(opt&&opt.free),hold=!!(opt&&opt.hold);
   initGraph();if(ctx.state==='suspended')ctx.resume();
   hostTalkStop(true,'התחילה הכרזה אחרת');
+  try{if(typeof IJ!=='undefined'&&IJ.playing)ijRelease(true);}catch(e){}   // ג'ינגל-פתיח לא מתנגן יחד עם הקריין
   const g=hostDuckNode(),buf=R.buf,now=ctx.currentTime,t0=now+Math.max(0.05,(opt&&opt.atMs)?(opt.atMs-Date.now())/1000:(+c.talkDelay||0));
   const D=Math.max(0.03,Math.min(0.8,(+c.talkDuck||20)/100)),segs=hostSpeechSegs(buf,Math.max(0.08,(+c.gapMs||180)/1000));
   gCancel(g.gain,now);g.gain.setValueAtTime(g.gain.value,now);
