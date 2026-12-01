@@ -3170,7 +3170,7 @@ function ijOnItemStart(el,item,t,prevKind){
   if(IJ.playing)ijRelease(true);                      // פריט חדש — האות הקודם לא ממשיך עליו
   try{
     if(!(t&&t.type==='song'&&item.kind==='song'))return;
-    if(typeof HOST!=='undefined'&&HOST.ready&&HOST.ready.nextId===t.id&&hostCfg().mode==='talkover')return;   // 🎚 הקריין מדבר על הפתיח הזה
+    if(typeof HOST!=='undefined'&&HOST.ready&&hostSameSong(HOST.ready.nextId,t.id)&&hostCfg().mode==='talkover')return;   // 🎚 הקריין מדבר על הפתיח הזה
     const c=ijCfg();if(!c.on)return;
     if(prevKind!=='song')return;                      // רק מעבר שיר→שיר (לא אחרי פרסומות/חדשות)
     S.ijSongs=(S.ijSongs||0)+1;
@@ -3349,7 +3349,7 @@ async function playItem(item,depth=0){
   if(el===A||el===B)agcReset(el);   // 🎚 VER 1066: מיישר-העוצמה מתחיל מחדש לכל שיר
   if(t&&t.type==='song'){
     try{if(typeof hitsOnSongStart==='function')hitsOnSongStart(t);}catch(e){}   // 🔥 VER 1066
-    (S.playHist=S.playHist||[]).push({file:t.file,a:(t.artist||'').toLowerCase().trim(),t:Date.now()});
+    (S.playHist=S.playHist||[]).push({file:t.file,a:(t.artist||'').toLowerCase().trim(),n:songNameKey(t),t:Date.now()});
     if(S.playHist.length>400)S.playHist=S.playHist.slice(-300);
     renderPlayed(); // 🎵 עדכון רשימת "שירים שנוגנו" בזמן אמת
   }
@@ -3493,6 +3493,13 @@ function playNextInner(depth){
 }
 function hourPl(){const h=new Date().getHours();const p=S.schedule[h]||'';
   return playlists().includes(p)?p:'';}
+/* 🧬 VER 1100: מפתח-שם לשיר — אותו שיר בכמה עותקים/תיקיות ("שיר.mp3", "שיר (1).mp3") מקבל אותו מפתח.
+   משמש כדי שאותו שיר לא יתנגן פעמיים קרוב, וכדי שהמגיש יזהה שיר גם כשנכנס עותק אחר שלו. */
+function songNameKey(t){
+  if(!t)return'';
+  return String(t.name||'').toLowerCase().replace(/[\[(（][^\])）]*[\])）]/g,' ').replace(/\s(feat|ft|prod)\.?\s.*$/i,' ')
+    .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
 function pickSong(avoid,avoidArt){
   const p=hourPl();
   let ids=plSongs(p).map(t=>t.id),key=p||'_all';
@@ -3502,7 +3509,18 @@ function pickSong(avoid,avoidArt){
   const sGap=(S.settings.songGapMin||0)*60000, aGap=(S.settings.artistGapMin||0)*60000;
   const hist=S.playHist||[];
   const artistKey=t=>(t.artist||'').toLowerCase().trim();
+  // 🧬 שמות שאסור לחזור עליהם עכשיו: מה שבאוויר, הבא בתור, התור, התכנון, ומה שהתנגן ב-45 הדקות האחרונות (או לפי "לא לחזור על שיר")
+  const recentN=new Set(),nWin=Math.max(sGap,45*60000);
+  try{
+    for(const x of hist)if(x.n&&now-x.t<nWin)recentN.add(x.n);
+    const addT=tt=>{if(tt&&tt.type==='song'){const k=songNameKey(tt);if(k)recentN.add(k);}};
+    if(current&&current.track)addT(current.track);
+    if(plannedNext)addT(trk(plannedNext.trackId));
+    for(const it of pending)if(it&&it.trackId)addT(trk(it.trackId));
+    if(avoid)for(const id of avoid)addT(trk(id));
+  }catch(e){}
   const violates=t=>{
+    {const k=songNameKey(t);if(k&&recentN.has(k))return true;}
     if(sGap&&hist.some(x=>x.file===t.file&&now-x.t<sGap))return true;
     if(aGap&&artistKey(t)&&hist.some(x=>x.a&&x.a===artistKey(t)&&now-x.t<aGap))return true;
     return false;
@@ -3524,10 +3542,15 @@ function pickSong(avoid,avoidArt){
   }
   if(!chosen)for(const id of candidates){const t=trk(id);if(t&&!violates(t)){chosen=t;break;}}
   if(!chosen){                                        // כל השירים "חסומים" — מנגנים את הישן ביותר כדי שהשידור לא ייעצר
-    let bestT=Infinity;
-    ids.forEach(id=>{const t=trk(id);if(!t)return;
-      const last=Math.max(0,...hist.filter(x=>x.file===t.file).map(x=>x.t));
+    // 🧬 VER 1100: "הישן ביותר" נמדד לפי שם השיר (כל העותקים יחד), ולא חוזרים על מה שבאוויר אם יש ברירה
+    let bestT=Infinity;const lastByN={},lastByF={};
+    for(const x of hist){if(x.n)lastByN[x.n]=Math.max(lastByN[x.n]||0,x.t);lastByF[x.file]=Math.max(lastByF[x.file]||0,x.t);}
+    const curK=(current&&current.track&&current.track.type==='song')?songNameKey(current.track):'';
+    const scan=skipCur=>ids.forEach(id=>{const t=trk(id);if(!t)return;const k=songNameKey(t);
+      if(skipCur&&k&&k===curK)return;
+      const last=Math.max(lastByF[t.file]||0,(k&&lastByN[k])||0);
       if(last<bestT){bestT=last;chosen=t;}});
+    scan(true);if(!chosen)scan(false);
   }
   if(!chosen)return null;
   if(!S.settings.shuffle&&!avoid)plPos[key]=ids.indexOf(chosen.id);
@@ -5197,7 +5220,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1099', APP_BUILD='2026-12-01';
+const APP_VER='VER 1100', APP_BUILD='2026-12-01';
 async function init(){
   Neutralino.init();
   try{
@@ -11235,12 +11258,25 @@ function heTime(h,m){
 // שם-קובץ שנראה כמו קוד (AUD-20261006-WA0001) הוא לא שם שיר — לא מקריינים אותו
 function hostClean(s){
   s=String(s||'').replace(/\.(mp3|wav|m4a|flac|ogg|aac|wma|opus)$/i,'')
-    .replace(/[\[(](official|lyrics?|video|audio|hd|hq|clip|קליפ|רשמי|מילים)[^\])]*[\])]/gi,'')
-    .replace(/\s{2,}/g,' ').trim();
+    .replace(/[\[(（][^\])）]*[\])）]/g,' ')                 // כל מה שבסוגריים: (Prod. By ...), (Official Video), [HD]...
+    .replace(/\s(feat|ft|prod)\.?\s.*$/i,' ').replace(/_+/g,' ')
+    .replace(/\s{2,}/g,' ').replace(/^[\s\-–—|.]+|[\s\-–—|.]+$/g,'').trim();
   if(!s||s.length>60)return null;
   if(/\d{4,}/.test(s)||/^(aud|track|audio|rec|voice|wa)[-_ \d]/i.test(s))return null;
   if(!/[א-תa-z]/i.test(s))return null;
   return s;
+}
+// אמן: רק הראשון ברשימה ("Ethnix,פרנדה סיישם,בנג'מין..." → "Ethnix")
+function hostCleanArtist(s){
+  const first=String(s||'').split(/\s*(?:,|;|\/|&|\sfeat\.?\s|\sft\.?\s|\sx\s)\s*/i)[0];
+  return hostClean(first);
+}
+// אותו שיר? — אותה רשומה, אותו קובץ, או אותו שם (עותק אחר של השיר)
+function hostSameSong(a,b){
+  if(!a||!b)return false;if(a===b)return true;
+  const A=trk(a),B=trk(b);if(!A||!B)return false;
+  if(A.file&&A.file===B.file)return true;
+  const ka=songNameKey(A);return!!ka&&ka===songNameKey(B);
 }
 const HostBridge={
   snapshot(){
@@ -11254,10 +11290,10 @@ const HostBridge={
     let kind=null;if(cur)kind=cur.stream?'news':(cur.kind||(t&&t.type));
     return{
       kind,trackId:t?t.id:null,
-      title:t?hostClean(t.name):null,artist:t&&t.artist?hostClean(t.artist):null,album:t&&t.album?t.album:null,
+      title:t?hostClean(t.name):null,artist:t&&t.artist?hostCleanArtist(t.artist):null,album:t&&t.album?t.album:null,
       duration:dur,startedAt:cur?cur.startedAt:0,position:pos,
       remaining:t&&dur?Math.max(0,effOut(t,false,dur)-pos):null,
-      next:nt?{id:nt.id,kind:nx.kind||nt.type,title:hostClean(nt.name),artist:nt.artist?hostClean(nt.artist):null,duration:nt.duration||0}:null,
+      next:nt?{id:nt.id,kind:nx.kind||nt.type,title:hostClean(nt.name),artist:nt.artist?hostCleanArtist(nt.artist):null,duration:nt.duration||0}:null,
       status:(typeof isPlaying==='function'&&isPlaying())?'playing':((typeof userPaused!=='undefined'&&userPaused)?'paused':'stopped'),
       newsOnAir:onair,spotsPending:pending.some(x=>x&&x.spot),jinglePending:pending.some(x=>x&&x.kind==='jingle'),
       autoOn:typeof autoOn!=='undefined'&&autoOn};
@@ -11434,6 +11470,7 @@ function hostPlan(snap,force){
     const r=Math.random(),cr=hostLLMOn()&&c.llm.creative;
     len=toH<5?'short':r<(cr?0.15:0.3)?'short':r<(cr?0.65:0.8)?'medium':'long';
   }
+  if(c.mode==='talkover'&&len==='long')len='medium';   // מעל הפתיח — לא מדברים 40 שניות על השירה
   const pres=hostPresFor(c.cats[due[0]].pres);if(!pres){HOST.why='אין מגיש/ה פעיל/ה עם Voice ID';return null;}
   return{due,len,pres,playAt};
 }
@@ -11449,7 +11486,7 @@ function hostCompose(plan,snap){
     time:T.text,part:T.part,city:c.city,deg:c.unit==='F'?'מעלות פרנהייט':'מעלות',
     temp:HOST.wx?heNumF(HOST.wx.temp):null,cond:HOST.wx?HOST.wx.cond:null};
   const cr=hostLLMOn()&&hostCfg().llm.creative;
-  const max=plan.len==='short'?(cr?2:1):plan.len==='medium'?(cr?3:2):4;
+  const max=plan.len==='short'?(cr?2:1):plan.len==='medium'?(cr&&hostCfg().mode!=='talkover'?3:2):4;
   const due=plan.due;
   // עוגן: הצגת השיר הבא (או אמן) — תמיד בסוף, כדי שיוביל לשיר
   let anchor=null,anchorCat=null;
@@ -11505,6 +11542,7 @@ const HOST_LLM_SYS=`אתה כותב טקסטים קצרים לקריינות ח�
 7. כסה את סוגי התוכן שהתבקשו, בסדר טבעי, והקפד על האורך שהתבקש.
 8. שם התחנה — בדיוק כפי שכתוב.
 9. כתוב לאוזן ולא לעין: משפטים קצרים, פיסוק שמכתיב נשימות והטעמות (פסיק, נקודה, מקף, סימן קריאה), קצב של שדרן אמיתי. אל תפתח כל פעם באותה צורה (למשל לא תמיד "ערב טוב"), והימנע מקלישאות של פרסומת.
+11. שמות שירים — בדיוק כפי שכתובים. שם של אמן ישראלי שכתוב באותיות לטיניות (למשל Ishay Ribo, Narkis) — כתוב אותו בעברית רק אם אתה בטוח לגמרי איך הוא נכתב (ישי ריבו, נרקיס); אם לא — השאר כמו שהוא.
 10. אל תציג את עצמך בשמך ואל תזכיר מגיש/ה אחר/ת — אלא אם בסוגי התוכן התבקשה "הצגה עצמית". המאזינים כבר יודעים מי מדבר.`;
 const HOST_LLM_CATS={hourOpen:'פתיחת שעה: ברכת שלום חמה, שם התחנה והתדרים (כפי שבעובדות), והצגה עצמית בשם',
   hourClose:'סגירת שעה לפני החדשות: שם התחנה והתדרים, הצגה עצמית בשם, ולסיים במשפט שמעביר לחדשות (למשל "ומיד — החדשות")',now:'דיבור על השיר והזמר שמתנגנים עכשיו',self:'הצגה עצמית קצרה בשם',song:'הצגת השיר הבא',artist:'הצגת האמן של השיר הבא',back:'התייחסות קצרה לשיר שהסתיים עכשיו',time:'השעה',weather:'מזג האוויר',
@@ -11612,7 +11650,7 @@ async function hostLLMCall(body){
   }finally{try{await FS().remove(bf);}catch(e){}}
 }
 const HOST_LEN_HE={short:'קצר — 8 עד 15 מילים',medium:'בינוני — 15 עד 30 מילים',long:'ארוך — 30 עד 50 מילים'};
-const HOST_LEN_CR={short:'קצר — 12 עד 22 מילים',medium:'בינוני — 25 עד 45 מילים',long:'ארוך — 45 עד 75 מילים'};
+const HOST_LEN_CR={short:'קצר — 12 עד 22 מילים',medium:'בינוני — 22 עד 38 מילים',long:'ארוך — 45 עד 75 מילים'};
 async function hostLLMWrite(plan,snap){
   const c=hostCfg(),P=c.pres[plan.pres],cats=plan.cats||[];
   if(!cats.length)return null;
@@ -11651,7 +11689,8 @@ async function hostLLMWrite(plan,snap){
   if(/[\[\]{}<>]|\p{Extended_Pictographic}/u.test(t.replace(tagRe,'')))throw new Error('הטקסט כלל סימנים שאסור להקריא');
   if(t.length>(c.llm.creative?700:420))throw new Error('הטקסט ארוך מדי');
   const nx=snap.next||{};
-  if((cats.includes('song')||cats.includes('artist'))&&nx.title&&!t.replace(tagRe,'').replace(/\s+/g,' ').includes(nx.title))throw new Error('שם השיר הבא לא הופיע כמו שהוא');
+  const nrm=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  if((cats.includes('song')||cats.includes('artist'))&&nx.title&&!nrm(t.replace(tagRe,' ')).includes(nrm(nx.title)))throw new Error('שם השיר הבא לא הופיע כמו שהוא');
   c.llm.day!==hostParts(Date.now()).day&&(c.llm.day=hostParts(Date.now()).day,c.llm.calls=0);
   c.llm.calls=(c.llm.calls||0)+1;
   hostSetStatus('llm',true,'כתב בהצלחה · '+(j.model||model)+' · היום: '+c.llm.calls);
@@ -11903,7 +11942,7 @@ function hostTryInsert(snap){
   const R=HOST.ready;
   if(snap.startedAt!==R.forStart)return hostDiscard('השיר התחלף לפני שההכרזה נכנסה');
   if(snap.newsOnAir||snap.spotsPending)return hostDiscard('פרסומות/חדשות בדרך — לא קוטעים');
-  if(!snap.next||snap.next.kind!=='song'||snap.next.id!==R.nextId)return hostDiscard('השיר הבא השתנה');
+  if(!snap.next||snap.next.kind!=='song'||!hostSameSong(snap.next.id,R.nextId))return hostDiscard('השיר הבא השתנה');
   if(snap.remaining==null)return;
   if(snap.remaining<=15&&snap.remaining>=1){
     pending.unshift({trackId:R.t.id,kind:'host',src:'🎙 מגיש AI',host:true});
@@ -11915,6 +11954,10 @@ function hostTryInsert(snap){
 function hostOnItemStart(snap){
   const c=hostCfg(),st=c.st,t=snap.trackId&&trk(snap.trackId);
   try{window.dispatchEvent(new CustomEvent('radio:item',{detail:snap}));}catch(e){}
+  try{const pv=HOST.prevItem;
+    if(pv&&pv.kind==='song'&&snap.startedAt-pv.at<8000&&snap.startedAt-pv.at>0)
+      hostDecide(snap,'⚠️ השיר הקודם "'+(pv.title||'?')+'" הוחלף אחרי '+((snap.startedAt-pv.at)/1000).toFixed(1)+'ש׳ בלבד (גורם: '+(typeof _advReason!=='undefined'?_advReason:'?')+')',false);
+    HOST.prevItem={kind:snap.kind,title:snap.title,at:snap.startedAt};}catch(e){}
   if(snap.kind==='song'){st.songsSince=(st.songsSince||0)+1;for(const k of HOST_SONGCATS)st.catSongs[k]=(st.catSongs[k]||0)+1;return;}
   if(!(t&&t.type==='host'&&t.hostMeta))return;
   hostMarkAired(t.hostMeta);
@@ -11960,8 +12003,21 @@ function hostDuckNode(){
   try{musicGain.disconnect(masterGain);}catch(e){}
   musicGain.connect(g);g.connect(masterGain);HOST.duckG=g;return g;
 }
-function hostTalkStop(fast){
+// 📏 VER 1100: סיום דיבור — כמה נוגן בפועל ובאיזו עוצמה; "שודר" רק אם באמת נשמע
+function hostTalkFinish(T,why){
+  try{
+    const played=Math.max(0,Math.min(T.dur,ctx.currentTime-T.t0)),h=T.h;
+    if(h){h.played=+played.toFixed(1);h.peak=+(T.peak||0).toFixed(3);
+      if(T.test){h.note='בדיקה: נוגן '+h.played+'ש׳ · עוצמה '+(T.peak>0.02?'תקינה':'⚠️ לא נמדד קול');}
+      else if(played<Math.min(1.5,T.dur*0.5)){h.status='cut';h.note='נקטע אחרי '+h.played+'ש׳'+(why?' — '+why:'');}
+      else{h.note=(played<T.dur-0.6?'נקטע אחרי '+h.played+'ש׳ מתוך '+T.dur.toFixed(1)+(why?' — '+why:''):'נוגן במלואו ('+h.played+'ש׳)')+(T.peak>0.02?'':' · ⚠️ לא נמדד קול ביציאה');}
+      hostDecide({startedAt:T.songStart,title:'🎙 '+((hostCfg().pres[h.pres]||{}).name||'')},(h.status==='cut'?'✂️ ':T.peak>0.02?'🔊 ':'⚠️ ')+h.note,h.status!=='cut'&&T.peak>0.02);}
+    save();
+  }catch(e){}
+}
+function hostTalkStop(fast,why){
   const T=HOST.talk;if(!T)return;HOST.talk=null;
+  hostTalkFinish(T,why||'');
   try{T.src.onended=null;T.vg.gain.setTargetAtTime(0,ctx.currentTime,fast?0.05:0.15);T.src.stop(ctx.currentTime+(fast?0.25:0.6));}catch(e){}
   try{const g=HOST.duckG;gCancel(g.gain,ctx.currentTime);g.gain.setValueAtTime(g.gain.value,ctx.currentTime);g.gain.setTargetAtTime(1,ctx.currentTime,0.15);}catch(e){}
   hostRenderSoon();
@@ -11969,7 +12025,7 @@ function hostTalkStop(fast){
 function hostTalk(R,snap,opt){
   const c=hostCfg(),free=!!(opt&&opt.free),hold=!!(opt&&opt.hold);
   initGraph();if(ctx.state==='suspended')ctx.resume();
-  hostTalkStop(true);
+  hostTalkStop(true,'התחילה הכרזה אחרת');
   const g=hostDuckNode(),buf=R.buf,now=ctx.currentTime,t0=now+Math.max(0.05,(opt&&opt.atMs)?(opt.atMs-Date.now())/1000:(+c.talkDelay||0));
   const D=Math.max(0.03,Math.min(0.8,(+c.talkDuck||20)/100)),segs=hostSpeechSegs(buf,Math.max(0.08,(+c.gapMs||180)/1000));
   gCancel(g.gain,now);g.gain.setValueAtTime(g.gain.value,now);
@@ -11983,10 +12039,14 @@ function hostTalk(R,snap,opt){
   const src=ctx.createBufferSource();src.buffer=buf;
   const vg=ctx.createGain();vg.gain.value=normGainOf(R.t);
   src.connect(vg);vg.connect(masterGain);
+  let an=null;try{an=ctx.createAnalyser();an.fftSize=512;vg.connect(an);}catch(e){}   // מד-עוצמה על הקול עצמו
   src.start(t0);
-  HOST.talk={src,vg,free,songStart:snap.startedAt,trackId:snap.trackId,endAt:Date.now()+(t0-now+buf.duration)*1000};
+  const test=!!(opt&&opt.test);
+  HOST.talk={src,vg,an,free,test,t0,dur:buf.duration,peak:0,h:R.h,songStart:snap.startedAt,trackId:snap.trackId,endAt:Date.now()+(t0-now+buf.duration)*1000};
+  const T=HOST.talk;
   if(hold)HOST.holdUntil=Date.now()+(t0-now+buf.duration)*1000+25000;
-  src.onended=()=>{if(HOST.talk&&HOST.talk.src===src){HOST.talk=null;if(!hold){try{g.gain.setTargetAtTime(1,ctx.currentTime,0.15);}catch(e){}}hostRenderSoon();}};
+  src.onended=()=>{if(HOST.talk&&HOST.talk.src===src){HOST.talk=null;hostTalkFinish(T,'');if(!hold){try{g.gain.setTargetAtTime(1,ctx.currentTime,0.15);}catch(e){}}hostRenderSoon();}};
+  if(test){hostDecide(snap,'🔊 בדיקת קול בשידור — מתנגן עכשיו דרך ערוץ השידור',true);return;}
   R.h.status='aired';R.h.airedAt=Date.now();
   hostMarkAired(R.t.hostMeta,!free);
   try{logPlay('host',R.t.name,free?'🔚 לפני החדשות':'🎚 מעל הפתיח: '+(snap.title||''));}catch(e){}
@@ -12021,6 +12081,8 @@ function hostHourTick(snap,c){
   // ⏹ שחרור ההנמכה שנשארה אחרי הסגירה — כשהחדשות נכנסו או אחרי 25 שניות
   if(HOST.holdUntil&&(snap.newsOnAir||now>HOST.holdUntil)){HOST.holdUntil=0;try{HOST.duckG.gain.setTargetAtTime(1,ctx.currentTime,0.2);}catch(e){}}
   if(!c.on||!snap.autoOn)return;
+  {const P0=hostParts(now);if(!hostInWin(P0.h*60+P0.m,c.activeFrom,c.activeTo))return;}   // מחוץ לשעות הפעילות — גם בלי פתיחה/סגירה
+  for(const k of Object.keys(HC)){const t=+k.split('|')[1];if(t&&now-t>2*3600000)delete HC[k];}   // לא שומרים הקלטות של שעות ישנות
   // 🔚 סגירת שעה
   if(c.cats.hourClose.on&&newsAt(H)){
     const key='close|'+H;
@@ -12064,13 +12126,14 @@ function hostTalkCheck(snap){
   const R=HOST.ready;
   if(snap.startedAt===R.forStart){
     if(snap.newsOnAir||snap.spotsPending)return hostDiscard('פרסומות/חדשות בדרך — לא קוטעים');
-    if(snap.next&&snap.next.id!==R.nextId)return hostDiscard('השיר הבא השתנה');
+    if(snap.next&&snap.next.kind==='song'&&!hostSameSong(snap.next.id,R.nextId))return hostDiscard('השיר הבא הוחלף ל"'+(snap.next.title||'?')+'"');
     return;
   }
-  if(snap.kind==='song'&&snap.trackId===R.nextId&&snap.status==='playing'&&Date.now()-snap.startedAt<6000){HOST.ready=null;return hostTalk(R,snap);}
-  if(snap.kind==='song'&&snap.trackId===R.nextId&&snap.status!=='playing')return;   // עוד נטען
+  const same=snap.kind==='song'&&hostSameSong(snap.trackId,R.nextId);   // גם עותק אחר של אותו שיר נחשב
+  if(same&&snap.status==='playing'&&Date.now()-snap.startedAt<8000){HOST.ready=null;return hostTalk(R,snap);}
+  if(same&&snap.status!=='playing')return;   // עוד נטען
   const planned=(trk(R.nextId)||{}).name||'?';
-  if(snap.kind==='song'&&snap.trackId&&trk(R.nextId)&&R.prevId===snap.trackId){R.forStart=snap.startedAt;return;}   // אותו שיר התחיל מחדש — ממתינים לבא
+  if(snap.kind==='song'&&snap.trackId&&trk(R.nextId)&&hostSameSong(R.prevId,snap.trackId)){R.forStart=snap.startedAt;return;}   // אותו שיר התחיל מחדש — ממתינים לבא
   const t=snap.trackId&&trk(snap.trackId);
   hostDiscard('תוכנן "'+planned+'" אבל נכנס '+(snap.kind==='song'?'"'+(snap.title||(t&&t.name)||'?')+'"':(TYPE_HE[snap.kind]||snap.kind||'?'))+((typeof current!=='undefined'&&current&&current.src)?' ('+String(current.src).slice(0,40)+')':''));
   if(snap.kind==='song'&&snap.title&&snap.status==='playing')hostQuickIntro(snap);   // ⚡ הכרזה מהירה על השיר שבאמת נכנס
@@ -12079,7 +12142,7 @@ function hostTalkCheck(snap){
    ונכנסים מעל הפתיח שלו אם עוד לא עברו 15 שניות מתחילתו */
 async function hostQuickIntro(snap){
   if(HOST.busy||HOST.talk)return;
-  const c=hostCfg();HOST.busy=true;
+  const c=hostCfg();HOST.busy=true;hostDecide(snap,'⚡ מכין הכרזה מהירה על השיר שנכנס',true);
   try{
     const s2={...snap,next:{id:snap.trackId,kind:'song',title:snap.title,artist:snap.artist},title:null,artist:null};
     const plan={due:['song'],len:'short',pres:hostPresFor('auto')||'f',playAt:Date.now()};
@@ -12092,8 +12155,8 @@ async function hostQuickIntro(snap){
       const now=HostBridge.snapshot();
       if(now.startedAt===snap.startedAt&&now.status==='playing'&&Date.now()-snap.startedAt<15000&&!HOST.talk){
         const save0=c.talkDelay;c.talkDelay=0.05;try{hostTalk({t,buf,h},now);}finally{c.talkDelay=save0;}
-      }else{h.status='discarded';h.note='השיר כבר התקדם מדי';}
-    }catch(e){h.status='error';h.note=String(e.message||e);}
+      }else{h.status='discarded';h.note='השיר כבר התקדם מדי';hostDecide(snap,'⏭ ההכרזה המהירה לא הספיקה (השיר כבר התקדם)',false);}
+    }catch(e){h.status='error';h.note=String(e.message||e);hostDecide(snap,'⚠️ ההכרזה המהירה נכשלה: '+h.note.slice(0,80),false);}
   }finally{HOST.busy=false;save();hostRenderSoon();}
 }
 function hostPreviewPlay(t){
@@ -12109,7 +12172,15 @@ function hostTick(){
     try{if(c.on&&snap.autoOn)hostHourOnSong(snap);}catch(e){console.warn('host hour',e);}}
   try{hostHourTick(snap,c);}catch(e){console.warn('host hour',e);}
   if(!c.on||!snap.autoOn){if(snap.kind==='song'&&snap.remaining!=null&&snap.remaining<20)hostDecide(snap,'⏭ '+(!c.on?'המגיש כבוי (המתג הראשי)':'השידור האוטומטי לא פועל'),false);return;}
-  if(HOST.talk&&((!HOST.talk.free&&snap.startedAt!==HOST.talk.songStart)||snap.newsOnAir||snap.status==='paused'))hostTalkStop(true);
+  if(HOST.talk){
+    const T=HOST.talk;
+    try{if(T.an){const a=new Float32Array(T.an.fftSize);T.an.getFloatTimeDomainData(a);let m=0;for(let i=0;i<a.length;i+=4){const v=Math.abs(a[i]);if(v>m)m=v;}if(m>T.peak)T.peak=m;}}catch(e){}
+    if(snap.newsOnAir)hostTalkStop(true,'חדשות עלו לאוויר');
+    else if(snap.status==='paused')hostTalkStop(true,'השידור הושהה');
+    else if(!snap.autoOn)hostTalkStop(true,'השידור נעצר');
+    else if(!T.free&&snap.startedAt&&snap.startedAt!==T.songStart){T.songStart=snap.startedAt;   // 🛡 השיר התחלף באמצע — הקריין לא נקטע
+      hostDecide(snap,'ℹ️ השיר התחלף בזמן שהקריין מדבר ('+(typeof _advReason!=='undefined'?_advReason:'')+') — הקריין ממשיך',true);}
+  }
   if(HOST.ready)return c.mode==='talkover'?hostTalkCheck(snap):hostTryInsert(snap);
   if(HOST.talk)return;   // מדבר עכשיו — לא מכינים את הבאה באמצע
   if(HOST.busy||Date.now()<HOST.retryAt)return;
@@ -12118,8 +12189,8 @@ function hostTick(){
     if(nearEnd&&snap.kind==='song')hostDecide(snap,'⏭ דילוג: '+HOST.why+' — לא נכנסים לפניהן',false);return;}
   if(!snap.next||snap.next.kind!=='song'){HOST.why='הפריט הבא אינו שיר';if(nearEnd)hostDecide(snap,'⏭ דילוג: אחרי השיר הזה '+(snap.next?'מגיע '+(TYPE_HE[snap.next.kind]||snap.next.kind):'אין פריט מתוכנן'),false);return;}
   if(snap.remaining==null||snap.remaining<16){if(nearEnd)hostDecide(snap,'⏭ דילוג: השיר כמעט נגמר לפני שהספקנו להכין (קצר מדי / הופעל באמצע)',false);return;}
-  if(!HOST.force&&snap.remaining>(+c.lookahead||90))return;
-  if(HOST.plannedFor===snap.startedAt&&!HOST.force)return;
+  if(!HOST.force&&snap.remaining>(+c.lookahead||90)){HOST.why='ממתין — ההכרזה תוכן כשיישארו '+(+c.lookahead||90)+' שניות לסוף השיר';return;}
+  if(HOST.plannedFor===snap.startedAt&&!HOST.force){if(!/^(עוד |מחוץ|הגענו|אין |סגירת)/.test(HOST.why||''))HOST.why='השיר הזה כבר טופל — ממתין לשיר הבא';return;}
   HOST.plannedFor=snap.startedAt;
   const force=HOST.force;HOST.force=false;
   const plan=hostPlan(snap,force);
@@ -12128,6 +12199,7 @@ function hostTick(){
   hostGenerate(plan,snap);
 }
 setInterval(()=>{try{hostTick();}catch(e){console.warn('host',e);}},500);
+setInterval(()=>{try{const T=HOST.talk;if(T&&T.an){const a=new Float32Array(T.an.fftSize);T.an.getFloatTimeDomainData(a);let m=0;for(let i=0;i<a.length;i+=4){const v=Math.abs(a[i]);if(v>m)m=v;}if(m>T.peak)T.peak=m;}}catch(e){}},100);
 // מזג אוויר: נמשך כשהמגיש פעיל והנתון בן יותר מ-30 דק׳ (נסיון לכל היותר כל 10 דק׳)
 setInterval(()=>{try{if(typeof S==='undefined'||!S)return;const c=hostCfg();if(!c.on||!c.cats.weather.on)return;
   if(HOST.wx&&Date.now()-HOST.wx.fetched<30*60000)return;if(Date.now()-(HOST._wxTry||0)<10*60000)return;
@@ -12137,7 +12209,7 @@ setInterval(()=>{try{if(typeof S==='undefined'||!S)return;const c=hostCfg();if(!
 function hostRenderSoon(){clearTimeout(HOST._rT);HOST._rT=setTimeout(()=>{try{const s=document.getElementById('sec-host');if(s&&s.classList.contains('active'))hostRenderLive();}catch(e){}},150);}
 const HOST_CAT_HE={song:'🎵 הצגת השיר הבא',artist:'🎤 הצגת האמן',back:'⏮ מה ששמענו',time:'🕐 שעה',weather:'🌤 מזג אוויר',
   hourOpen:'🕐 פתיחת שעה (אחרי החדשות)',hourClose:'🔚 סגירת שעה (לפני החדשות)',morning:'🌅 ברכת בוקר',evening:'🌙 ברכת ערב',id:'📻 זיהוי תחנה',engage:'💬 פנייה למאזינים',special:'⭐ הודעות מיוחדות'};
-const HOST_ST_HE={text:'✍️ טקסט בלבד',generating:'⏳ מקליט',ready:'✅ מוכן',queued:'📋 בתור',aired:'📡 שודר',discarded:'⏭ לא שודר',error:'⚠️ שגיאה',preview:'🎧 תצוגה'};
+const HOST_ST_HE={cut:'✂️ נקטע',text:'✍️ טקסט בלבד',generating:'⏳ מקליט',ready:'✅ מוכן',queued:'📋 בתור',aired:'📡 שודר',discarded:'⏭ לא שודר',error:'⚠️ שגיאה',preview:'🎧 תצוגה'};
 function hostSetPath(path,val){
   const c=hostCfg(),ks=path.split('.');let o=c;
   for(let i=0;i<ks.length-1;i++){o=o[ks[i]];if(o==null)return;}
@@ -12229,7 +12301,7 @@ function hostRenderUI(){
     <div class="setrow"><div class="lbl">שעות פעילות</div><div>${hostInp('activeFrom',c.activeFrom,'time')} עד ${hostInp('activeTo',c.activeTo,'time')}</div></div>
     <div class="setrow"><div class="lbl">מקסימום הכרזות בשעה</div>${hostInp('maxPerHour',c.maxPerHour,'num','min="1" max="30"')}</div>
     <div class="setrow"><div class="lbl">מינימום שירים בין הכרזות</div>${hostInp('minSongs',c.minSongs,'num','min="0" max="20"')}</div>
-    <div class="setrow"><div class="lbl">אורך הכרזה<small>אוטומטי = לפי הזמן עד החדשות + גיוון</small></div>${hostSel('length',c.length,[['auto','אוטומטי'],['short','קצר'],['medium','בינוני'],['long','ארוך']])}</div>
+    <div class="setrow"><div class="lbl">אורך הכרזה<small>אוטומטי = לפי הזמן עד החדשות + גיוון. במצב "מעל הפתיח" האורך מוגבל לבינוני (עד ~18 שניות), כדי לא לכסות את השירה</small></div>${hostSel('length',c.length,[['auto','אוטומטי'],['short','קצר'],['medium','בינוני'],['long','ארוך']])}</div>
     <div class="setrow"><div class="lbl">להקליט מראש — שניות לפני סוף השיר<small>זמן להכנת הקול לפני שהשיר נגמר</small></div>${hostInp('lookahead',c.lookahead,'num','min="30" max="240"')}</div>
     <div class="setrow"><div class="lbl">לא לחזור על אותו ביטוי במשך (שעות)</div>${hostInp('repeatHours',c.repeatHours,'num','min="1" max="48"')}</div>
     <div class="setrow"><div class="lbl">הגברת הקול מעל המוזיקה (dB)<small>אחרי איזון לעוצמת התחנה</small></div>${hostInp('boostDb',c.boostDb,'num','min="-6" max="6" step="0.5"')}</div></div>
@@ -12316,7 +12388,7 @@ function hostRenderLive(){
   const stDef=!S.settings.stationName||/^תחנת הרדיו שלי$|^תחנת רדיו$/.test(String(S.settings.stationName).trim());
   box.innerHTML=`${stDef?'<div style="background:rgba(229,72,77,.12);border:1px solid #e5484d;border-radius:10px;padding:8px 12px;margin-bottom:10px">⚠️ שם התחנה עדיין "תחנת הרדיו שלי" — כך המגישים אומרים אותו בשידור. כתוב את השם האמיתי בשדה "שם התחנה" למטה.</div>':''}<h3 style="display:flex;align-items:center;gap:8px">🎙 מגיש AI <span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center">${c.on?'פעיל':'כבוי'} ${hostInp('on',c.on,'check')}</span></h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      ${pill(E.ok,'ElevenLabs: '+esc(E.msg||'—'))}${c.llm.on?pill(HOST.status.llm.ok,'Claude: '+esc(HOST.status.llm.msg||'—')):''}${pill(W.ok,'מזג אוויר: '+esc(W.msg||'—')+(HOST.wx?' · לפני '+Math.round((Date.now()-HOST.wx.fetched)/60000)+' דק׳':''))}</div>
+      ${pill(E.ok,'ElevenLabs: '+esc(E.msg||'—'))}${c.llm.on?pill(HOST.status.llm.ok,'Claude: '+esc(HOST.status.llm.msg||'—')):''}${pill(c.cats.weather.on?W.ok:null,'מזג אוויר: '+(c.cats.weather.on?esc(W.msg||'—'):'כבוי (בטבלת סוגי ההכרזות)')+(HOST.wx?' · לפני '+Math.round((Date.now()-HOST.wx.fetched)/60000)+' דק׳':''))}</div>
     <div class="hint" style="line-height:1.8">
       ▶ באוויר: <b>${s.kind?esc((s.kind==='song'?'🎵 ':'')+(s.title||'—')+(s.artist?' · '+s.artist:'')):'—'}</b>${s.remaining!=null?' · נותרו '+Math.round(s.remaining)+'ש׳':''}<br>
       ⏭ הבא: <b>${s.next?esc((s.next.title||'(שם לא ידוע — לא יוצג)')+(s.next.artist?' · '+s.next.artist:'')):'—'}</b><br>
@@ -12326,7 +12398,8 @@ function hostRenderLive(){
       ${(HOST.dec||[]).length?'<table class="lib-tbl" style="margin-top:4px"><tbody>'+(HOST.dec||[]).map(d=>{const t=new Date(d.at);return`<tr><td style="white-space:nowrap;width:70px">${pad2(t.getHours())}:${pad2(t.getMinutes())}:${pad2(t.getSeconds())}</td><td style="width:180px">${esc(d.name)}</td><td style="color:${d.ok?'inherit':'#e5484d'}">${esc(d.msg)}</td></tr>`;}).join('')+'</tbody></table>':'<div class="hint">יתמלא אחרי השיר הבא (צריך שהשידור והמגיש פעילים)</div>'}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
       <button class="btn primary" type="button" onclick="hostForce()">🎙 צור הכרזה עכשיו (תשודר בין השירים)</button>
-      <button class="btn" type="button" onclick="hostPreviewNow()">🎧 צור ושמע תצוגה מקדימה (לא לשידור)</button></div>`;
+      <button class="btn" type="button" onclick="hostPreviewNow()">🎧 צור ושמע תצוגה מקדימה (לא לשידור)</button>
+      <button class="btn" type="button" onclick="hostAirTest()">🔊 בדיקת קול בשידור (ההקלטה האחרונה)</button></div>`;
   const hb=document.getElementById('host-hist');
   if(hb)hb.innerHTML=c.history.length?`<table class="lib-tbl"><thead><tr><th>שעה</th><th>מגיש</th><th>סוג</th><th>טקסט</th><th>משך</th><th>מצב</th><th></th></tr></thead><tbody>${
     c.history.slice(0,80).map(h=>{const d=new Date(h.at),t=h.trackId&&HOST.tracks[h.trackId];
@@ -12335,6 +12408,20 @@ function hostRenderLive(){
       <td>${h.dur?h.dur+'ש׳':''}</td><td style="white-space:nowrap">${HOST_ST_HE[h.status]||h.status}</td>
       <td>${t?`<button class="iconbtn" type="button" title="האזן" onclick="hostPreviewPlay(HOST.tracks['${t.id}'])">▶</button>`:''}</td></tr>`;}).join('')}</tbody></table>`
     :'<div class="empty">עוד לא נוצרו הכרזות</div>';
+}
+// 🔊 בדיקת קול בשידור: ההקלטה האחרונה מתנגנת עכשיו דרך אותו ערוץ שבו הקריין משודר (לא דרך הרמקול של התצוגה המקדימה)
+async function hostAirTest(){
+  const ids=Object.keys(HOST.tracks);
+  if(!ids.length){toast('אין עדיין הקלטה — לחץ קודם "🎧 שמע דוגמה" אצל אחד המגישים');return;}
+  if(HOST.talk){toast('הקריין מדבר עכשיו');return;}
+  const t=HOST.tracks[ids[ids.length-1]];
+  try{
+    initGraph();if(ctx.state==='suspended')await ctx.resume();
+    const ab=await (await fetch(t.hostUrl)).arrayBuffer(),buf=await ctx.decodeAudioData(ab);
+    const h=hostCfg().history.find(x=>x.trackId===t.id)||hostHist({pres:(t.hostMeta||{}).pres||'f',cats:[],text:(t.hostMeta||{}).text||t.name,status:'preview'});
+    hostTalk({t,buf,h},HostBridge.snapshot(),{free:true,test:true});
+    toast('🔊 מתנגן עכשיו בערוץ השידור — האם שומעים?');
+  }catch(e){toast('⚠️ הבדיקה נכשלה: '+(e.message||e));}
 }
 function hostForce(){
   const c=hostCfg();if(!c.on){toast('🎙 הפעל קודם את המגיש (המתג למעלה)');return;}
