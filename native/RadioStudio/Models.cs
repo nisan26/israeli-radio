@@ -35,6 +35,17 @@ namespace RadioStudio
     }
 
     /// <summary>פרסומת / חסות / ג'ינגל — לכל קובץ לוח זמנים משלו.</summary>
+    /// <summary>תוכנית מתוזמנת: קובץ שעולה לשידור ביום ובשעה קבועים.</summary>
+    public class Prog
+    {
+        public Track T = new Track();
+        public bool On = true;
+        public string Time = "20:00", Date = "";      // Date: yyyy-MM-dd לשידור חד-פעמי
+        public List<int> Days = new List<int>();      // ריק = כל יום
+        public bool Cut;                              // לקטוע את השיר (אחרת: כשהשיר מסתיים)
+        public string LastKey = ""; public long LastPlayed;
+    }
+
     public class Spot
     {
         public Track T = new Track();
@@ -84,6 +95,7 @@ namespace RadioStudio
         public List<NewsLogItem> NewsLog = new List<NewsLogItem>();
         public HostSettings Host = new HostSettings();
         public MetaSettings Meta = new MetaSettings();
+        public List<Prog> Programs = new List<Prog>();
         public List<HolyRange> HolyRanges = new List<HolyRange>(); public long HolyFrom, HolyUntil; public int HolyGeo;
         public List<HostLogItem> HostLog = new List<HostLogItem>();
     }
@@ -114,6 +126,7 @@ namespace RadioStudio
                     if (s.Host == null) s.Host = new HostSettings(); if (s.Host.F == null) s.Host.F = new Presenter(); if (s.Host.M == null) s.Host.M = new Presenter();
                     if (s.HostLog == null) s.HostLog = new List<HostLogItem>();
                     if (s.Meta == null) s.Meta = new MetaSettings();
+                    if (s.Programs == null) s.Programs = new List<Prog>();
                     if (s.HolyRanges == null) s.HolyRanges = new List<HolyRange>();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
                     foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }

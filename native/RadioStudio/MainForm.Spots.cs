@@ -15,7 +15,7 @@ namespace RadioStudio
         List<Spot> spotView = new List<Spot>();
         static readonly string[] DayHe = { "א", "ב", "ג", "ד", "ה", "ו", "ש" };
 
-        static string KindHe(string k) { return k == "ad" ? "📢 פרסומת" : k == "sponsor" ? "🤝 חסות" : k == "jingle" ? "🎺 ג'ינגל" : "שיר"; }
+        static string KindHe(string k) { return k == "ad" ? "📢 פרסומת" : k == "sponsor" ? "🤝 חסות" : k == "jingle" ? "🎺 ג'ינגל" : k == "program" ? "🎬 תוכנית" : "שיר"; }
 
         Button SBtn(string text, EventHandler click)
         {

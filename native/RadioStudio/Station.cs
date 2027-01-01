@@ -29,7 +29,7 @@ namespace RadioStudio
             St = st; Eng = eng;
             eng.NeedNext += t => { if (OnAir) PlayNext(Eng.CrossfadeSec); };
             eng.Idle += () => { if (OnAir) PlayNext(0); else Fire(); };
-            spotTimer = new System.Threading.Timer(_ => { try { SpotTick(DateTime.Now); } catch (Exception e) { Program.Log("spots: " + e); } }, null, 1000, 1000);
+            spotTimer = new System.Threading.Timer(_ => { try { ProgTick(DateTime.Now); SpotTick(DateTime.Now); } catch (Exception e) { Program.Log("spots: " + e); } }, null, 1000, 1000);
         }
 
         void Fire() { var h = Changed; if (h != null) h(); }
@@ -99,7 +99,7 @@ namespace RadioStudio
                         if (St.History.Count > 3000) St.History.RemoveRange(0, St.History.Count - 3000);
                         if (!song)
                         {
-                            St.SpotLog.Add(h); if (St.SpotLog.Count > 30000) St.SpotLog.RemoveRange(0, St.SpotLog.Count - 30000);
+                            if (it.Kind != "program") St.SpotLog.Add(h); if (St.SpotLog.Count > 30000) St.SpotLog.RemoveRange(0, St.SpotLog.Count - 30000);
                             it.Spot.LastPlayed = h.At; it.Spot.Plays++;
                         }
                     }
@@ -240,6 +240,43 @@ namespace RadioStudio
             }
             return due;
         }
+
+        /// <summary>תוכניות מתוזמנות: נכנסות בזמן שנקבע, עם חלון השלמה של 10 דקות (חדשות, שיר ארוך).</summary>
+        public static bool ProgDue(Prog p, DateTime now, out string key)
+        {
+            key = null; TimeSpan ts;
+            if (p == null || !p.On || p.T == null || !TimeSpan.TryParse(p.Time, out ts)) return false;
+            foreach (int back in new[] { 0, 1 })                       // 1 = תוכנית של 23:5x שנדחתה מעבר לחצות
+            {
+                var day = now.Date.AddDays(-back); var at = day + ts; double late = (now - at).TotalMinutes;
+                if (late < 0 || late > 10) continue;
+                if (p.Days != null && p.Days.Count > 0 && p.Days.Count < 7 && !p.Days.Contains((int)day.DayOfWeek)) continue;
+                if (!string.IsNullOrEmpty(p.Date) && p.Date != day.ToString("yyyy-MM-dd")) continue;
+                key = day.ToString("yyyyMMdd") + "|" + p.Time; return p.LastKey != key;
+            }
+            return false;
+        }
+        void ProgTick(DateTime now)
+        {
+            if (!OnAir || Hold) return;
+            List<Prog> ps; lock (St) ps = St.Programs.ToList();
+            bool cut = false, any = false;
+            foreach (var p in ps)
+            {
+                string key; if (!ProgDue(p, now, out key)) continue;
+                if (!System.IO.File.Exists(p.T.File)) { if (progWarn != key + p.T.File) { progWarn = key + p.T.File; Say("⚠ תוכנית \"" + p.T.Title + "\" — הקובץ חסר"); } continue; }   // המפתח לא נשרף: אם הקובץ יחזור בתוך החלון — תשודר
+                lock (L)
+                {
+                    if (Queue.Any(q => q.Spot != null && q.Spot.Kind == "program" && q.T == p.T)) continue;
+                    int at = 0; while (at < Queue.Count && Queue[at].Spot != null && Queue[at].Spot.Kind == "program") at++;
+                    Queue.Insert(at, new QItem { T = p.T, Spot = new Spot { T = p.T, Kind = "program" } });
+                }
+                p.LastKey = key; p.LastPlayed = Store.NowMs(); any = true; if (p.Cut && CurrentKind == "song") cut = true;
+                Say("🎬 תוכנית \"" + p.T.Title + "\" " + (p.Cut ? "עולה לשידור" : "תעלה בסיום הפריט הנוכחי"));
+            }
+            if (cut) PlayNext(1.5); else if (any) Fire();
+        }
+        string progWarn;
 
         void SpotTick(DateTime now)
         {

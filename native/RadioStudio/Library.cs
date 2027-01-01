@@ -139,7 +139,7 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = "", MetaNote = ""; }
+        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = "", MetaNote = ""; public int Programs, ProgramsInFile; }
 
         static string OldPath(string f, string baseDir)
         {
@@ -226,6 +226,18 @@ namespace RadioStudio
                             st.Settings.StationName = (string)nm;
                     }
                     var set = s as Dictionary<string, object>;
+                    if (root.TryGetValue("programs", out o) && o is System.Collections.ArrayList)
+                        foreach (var x in (System.Collections.ArrayList)o)
+                        {
+                            var d = x as Dictionary<string, object>; if (d == null || Str(d, "file") == "") continue;
+                            res.ProgramsInFile++; if (!spots) continue;
+                            string file = OldPath(Str(d, "file"), baseDir), time = Str(d, "time");
+                            if (st.Programs.Any(q => string.Equals(q.T.File, file, StringComparison.OrdinalIgnoreCase) && q.Time == time)) continue;
+                            var p = new Prog { T = FromFile(file, null), Time = time, Date = Str(d, "date"), On = !d.ContainsKey("enabled") || Bool(d, "enabled") };
+                            p.T.Artist = ""; p.T.Title = Str(d, "name") != "" ? Str(d, "name") : Path.GetFileNameWithoutExtension(file);
+                            object dv; if (d.TryGetValue("days", out dv)) p.Days = Ints(dv, 0, 6) ?? p.Days;
+                            st.Programs.Add(p); res.Programs++;
+                        }
                     var mt = Obj(root, "meta");
                     if (general && mt != null && Str(mt, "host").Trim() != "")
                     {
