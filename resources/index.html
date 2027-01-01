@@ -1847,7 +1847,7 @@ function _writeLog(force){
     .catch(e=>{try{dlog('error','⛔ כתיבת יומן-האירועים נכשלה — יינסה שוב',{err:String(e&&e.message||e)});}catch(x){}
                if(!_logT)_logT=setTimeout(()=>{_logT=null;_writeLog();},20000);});}
 function saveLog(){_logDirty=true;if(_logT)return;_logT=setTimeout(()=>{_logT=null;_writeLog();},15000);}
-function save(){clearTimeout(_saveT);_saveT=setTimeout(()=>{_saveT=null;_writeState();},2000);}
+function save(){clearTimeout(_saveT);_saveT=setTimeout(()=>{_saveT=null;_writeState();},5000);}   // ⚡ VER 1104: 5ש׳ — פחות כתיבות של קובץ-הנתונים
 // 💾 שמירה מיידית (מבטלת את ההשהיה) — נקראת לפני סגירת החלון כך שאף שינוי (כמו תזמון פרסומות) לא יאבד
 /* 🚪 שמירה מיידית לפני סגירה: היומנים נכתבים במקביל, אבל ההבטחה המוחזרת
    ממתינה לכולם. קודם היא חיכתה רק לקובץ-הנתונים, והחלון נסגר באמצע כתיבת
@@ -2189,6 +2189,7 @@ $$('.navbtn').forEach(b=>b.onclick=()=>{
   $$('.navbtn').forEach(x=>x.classList.remove('active'));b.classList.add('active');
   $$('.section').forEach(x=>x.classList.remove('active'));$('#sec-'+b.dataset.sec).classList.add('active');
   if(b.dataset.sec==='hours')renderHours();
+  if(b.dataset.sec==='music'&&_musicDirty)renderMusic();
   if(b.dataset.sec==='programs'&&typeof renderPrograms==='function'){renderPgDays();renderPrograms();if(typeof pgBindUI==='function')pgBindUI();}
   if(b.dataset.sec==='ads'&&typeof spRenderAll==='function')spRenderAll();
   if(b.dataset.sec==='gdrive'&&typeof gdBindUI==='function'){gdBindUI();gdRender();}
@@ -2262,7 +2263,13 @@ window.addEventListener('keydown',e=>{
 let selPl='';   // '' = כל המוזיקה
 const fmtD=t=>t.duration>0?fmtDur(t.duration):'—';
 const isLinkedPl=p=>S.links.some(l=>l.type==='song'&&l.name===p);
+var _musicDirty=true,_musicMax=300;
 function renderMusic(){
+  /* ⚡ VER 1104: הרשימה המלאה (אלפי שורות) צוירה גם כשהמסך סגור — עשרות אלפי אלמנטים
+     שהכבידו על כל לחיצה. עכשיו מציירים רק כשהמסך פתוח, ועד 300 שורות (השאר בחיפוש). */
+  const _ms=document.getElementById('sec-music');
+  if(_ms&&!_ms.classList.contains('active')){_musicDirty=true;return;}
+  _musicDirty=false;
   const pls=playlists();
   $('#pl-list').innerHTML=
     `<div class="plfold ${selPl===''?'sel':''}" onclick="selectPl('')">🎵 כל המוזיקה<span class="cnt">${plSongs('').length}</span></div>`+
@@ -2276,8 +2283,13 @@ function renderMusic(){
   $('#btn-pl-delete').style.display=selPl?'':'none';
   $('#btn-pl-delete').textContent=selPl&&isLinkedPl(selPl)?'🔌 נתק פלייליסט':'🗑 מחק פלייליסט';
   const q=($('#lib-search').value||'').toLowerCase();
-  const rows=songs.filter(t=>t.name.toLowerCase().includes(q)||t.artist.toLowerCase().includes(q));
+  const rowsAll=songs.filter(t=>t.name.toLowerCase().includes(q)||t.artist.toLowerCase().includes(q));
+  const rows=rowsAll.length>_musicMax?rowsAll.slice(0,_musicMax):rowsAll;
   $('#songs-empty').style.display=rows.length?'none':'block';
+  try{let m=document.getElementById('songs-more');
+    if(!m){m=document.createElement('div');m.id='songs-more';m.className='hint';m.style.cssText='text-align:center;padding:12px';$('#songs-empty').parentNode.appendChild(m);}
+    m.innerHTML=rowsAll.length>rows.length?('מוצגים '+rows.length+' מתוך '+rowsAll.length+' — הקלד בחיפוש כדי למצוא שיר, או <button class="btn small" type="button" onclick="_musicMax+=1000;renderMusic()">הצג עוד 1,000</button>'):'';
+  }catch(e){}
   $('#songs-body').innerHTML=rows.map(t=>`<tr>
     <td><button class="iconbtn" onclick="previewTrack('${t.id}',this)">▶</button></td>
     <td>${esc(t.name)}${t.missing?' <span class="misswarn">⚠️</span>':''}${(!selPl&&t.pl)?` <small style="color:var(--muted)">· ${esc(t.pl)}</small>`:''}</td>
@@ -2291,8 +2303,8 @@ function queueNext(id){
   renderQueue();
   toast('⏭ "'+t.name+'" ישודר הבא בתור'+(autoOn?'':' — לחץ ▶ כדי לשדר'));
 }
-function selectPl(p){selPl=p;renderMusic();}
-$('#lib-search').oninput=renderMusic;
+function selectPl(p){selPl=p;_musicMax=300;renderMusic();}
+{let _lsT=null;$('#lib-search').oninput=()=>{clearTimeout(_lsT);_lsT=setTimeout(()=>{_musicMax=300;renderMusic();},180);};}
 $('#btn-pl-rename').onclick=async()=>{
   if(!selPl)return;
   const n=prompt('שם חדש לפלייליסט:',selPl);if(!n||n===selPl)return;
@@ -3062,13 +3074,25 @@ async function measureGain(t){
   }catch(e){return null;}
 }
 let _normBusy=false,_normRead=null;
+/* ⚡ VER 1104: הניתוח ברקע היה עובר על כל הספרייה בקצב של קובץ כל 1.2ש׳ — קריאת שיר שלם,
+   פענוח מלא וכתיבת קובץ-הנתונים כולו אחרי כל קובץ. בספרייה גדולה זה שעות של עומס רצוף
+   שהכביד על כל התוכנה. עכשיו: מה שעולה לאוויר בקרוב נמדד מיד; שאר הספרייה — לאט
+   (קובץ כל 20ש׳, ולא סמוך למעבר שיר), והשמירה מקובצת לפעם בדקה. */
+let _normSweepAt=0,_normSaveAt=0,_normScanFrom=0,_normPri=false;
 function nextToAnalyze(){
   const cand=t=>t&&!t.missing&&(t.gainDb===undefined||t.anaV!==3)&&!(t._anaRetryAt>Date.now());
+  _normPri=true;
   if(current&&cand(current.track))return current.track;
   for(const it of pending){const t=trk(it.trackId);if(cand(t))return t;}
   // VER 1064: השיר הבא המתוכנן נמדד לפני שהוא עולה — כך יש לו נקודות כניסה/יציאה למיקס חלק
   if(plannedNext){const t=trk(plannedNext.trackId);if(cand(t))return t;}
-  return S.tracks.find(cand)||null;
+  _normPri=false;
+  if(Date.now()-_normSweepAt<20000)return null;
+  try{if(autoOn&&current&&active&&isFinite(active.duration)&&active.duration-active.currentTime<25)return null;}catch(e){}
+  const A=S.tracks,n=A.length;
+  for(let k=0;k<n;k++){const i=(_normScanFrom+k)%n;if(cand(A[i])){_normScanFrom=i;return A[i];}}
+  _normScanFrom=0;_normSweepAt=Date.now()+600000;   // הכל נמדד — בודקים שוב רק בעוד 10 דק׳
+  return null;
 }
 async function normLoop(){
   if(_normBusy||!S||S.settings.normalize===false)return;
@@ -3087,14 +3111,15 @@ async function normLoop(){
       if(!(t.duration>0)&&isFinite(r.dur)&&r.dur>0)t.duration=+r.dur.toFixed(2);}   // VER 1064: משך לרשימת-ההשמעה
     else t.gainDb=t.gainDb??0;
     t.anaV=3;
-    save();
+    if(!_normPri)_normSweepAt=Date.now();
+    if(_normPri||Date.now()-_normSaveAt>60000){_normSaveAt=Date.now();save();}
     if(current&&current.track&&current.track.file===t.file)applyCurrentGain();
     updateNormStatus();
   }finally{_normBusy=false;}
 }
 function updateNormStatus(){
-  const all=S.tracks.filter(t=>!t.missing);
-  const done=all.filter(t=>t.gainDb!==undefined&&t.anaV===3).length;
+  let _n=0,done=0;for(const t of S.tracks){if(t.missing)continue;_n++;if(t.gainDb!==undefined&&t.anaV===3)done++;}
+  const all={length:_n};
   let txt='';
   if(S.settings.normalize===false)txt='🎚 איזון עוצמה: כבוי';
   else if(!all.length)txt='';
@@ -4880,7 +4905,8 @@ const npVizEl=$('#np-viz'),npVizCtx=npVizEl?npVizEl.getContext('2d'):null,npEl=$
 let _vizPeaks=null,_vizPhase=0;
 function drawViz(d){
   if(!npVizCtx||!npVizEl)return;
-  const cw=npVizEl.clientWidth||600,ch=npVizEl.clientHeight||96;
+  const _n=performance.now();if(!drawViz._sz||_n-drawViz._sz.at>1000)drawViz._sz={w:npVizEl.clientWidth||600,h:npVizEl.clientHeight||96,at:_n};   // ⚡ מדידת-גודל פעם בשנייה, לא בכל פריים
+  const cw=drawViz._sz.w,ch=drawViz._sz.h;
   if(npVizEl.width!==cw)npVizEl.width=cw;
   if(npVizEl.height!==ch)npVizEl.height=ch;
   const N=48;if(!_vizPeaks||_vizPeaks.length!==N)_vizPeaks=new Float32Array(N);
@@ -4908,11 +4934,20 @@ function drawViz(d){
     npVizCtx.fillStyle='rgba(150,230,255,.55)';npVizCtx.fillRect(x,py,bwid,1.5);
   }
 }
-function vuLoop(){
+let _vuAt=0,_vuBuf=null,_vuIdle=false,_vuLive=null;
+function vuLoop(ts){
   requestAnimationFrame(vuLoop);
+  /* ⚡ VER 1104: המדים צוירו 60 פעם בשנייה תמיד — גם כשמסך השידור סגור או שאין שידור.
+     עכשיו ~25 פעם בשנייה, ורק כשמסך השידור פתוח. */
+  if(ts-_vuAt<38)return;_vuAt=ts;
+  if(document.hidden)return;
+  _vuLive=_vuLive||document.getElementById('sec-live');
+  if(_vuLive&&!_vuLive.classList.contains('active'))return;
   if(npEl)npEl.classList.toggle('islive',!!(active&&!active.paused&&current));
-  if(!analyser){vuBars.forEach(b=>b.style.height='4px');drawViz(null);return;}
-  const d=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(d);
+  if(!analyser){if(!_vuIdle){_vuIdle=true;vuBars.forEach(b=>b.style.height='4px');drawViz(null);}return;}
+  _vuIdle=false;
+  if(!_vuBuf||_vuBuf.length!==analyser.frequencyBinCount)_vuBuf=new Uint8Array(analyser.frequencyBinCount);
+  const d=_vuBuf;analyser.getByteFrequencyData(d);
   vuBars.forEach((b,i)=>{const v=d[Math.floor(i*d.length/vuBars.length)]/255;
     b.style.height=Math.max(4,v*46)+'px';
     b.style.background=v>.85?'var(--red)':v>.6?'var(--orange)':'var(--green)';});
@@ -5271,7 +5306,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1103', APP_BUILD='2027-01-01';
+const APP_VER='VER 1104', APP_BUILD='2027-01-01';
 async function init(){
   Neutralino.init();
   try{
