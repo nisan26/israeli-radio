@@ -64,6 +64,7 @@ namespace RadioStudio
                 if (added.Count > 0) EditSpotList(added);
             };
             var m = new ContextMenuStrip { RightToLeft = RightToLeft.Yes };
+            m.Items.Add("🎧 האזנה באוזניות", null, (s, e) => { var l = SpotSel(); if (l.Count > 0 && !l[0].T.Missing) CueOpen(l[0].T); });
             m.Items.Add("שדר הבא בתור", null, (s, e) => { foreach (var x in SpotSel()) if (!x.T.Missing) station.QueueSpot(x); });
             m.Items.Add("ערוך תזמון…", null, (s, e) => EditSpots());
             m.Items.Add("הפעל / כבה", null, (s, e) => { foreach (var x in SpotSel()) x.On = !x.On; saveDirty = true; RefreshSpots(); });

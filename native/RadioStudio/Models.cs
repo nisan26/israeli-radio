@@ -78,6 +78,8 @@ namespace RadioStudio
         public int TalkDuckPct = 20;               // מצב דיבור: עוצמת המוזיקה
         public bool EqOn; public List<double> Eq = new List<double>();   // אקולייזר: 10 פסים בדציבלים
         public int Device = -1;
+        public int CueDevice = -2;                 // התקן האוזניות להאזנה מוקדמת; -2 = עוד לא נבחר
+        public int CueVolume = 80;
         public List<string> MusicFolders = new List<string>();
         public bool AdsPaused;
         public bool Normalize = true;              // איזון עוצמה בין שירים
