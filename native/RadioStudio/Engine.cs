@@ -1,0 +1,308 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace RadioStudio
+{
+    /// <summary>מקור של "דק" אחד: עוצמה עם פייד, מדידת שיא, זיהוי שקט ומונה-מיקום.</summary>
+    class DeckSource : ISampleProvider
+    {
+        readonly ISampleProvider src;
+        readonly object readLock;
+        readonly int ch, rate;
+        float gain = 1f, target = 1f, step;
+        long samples;
+        public volatile bool Ended;
+        public volatile float Peak;
+        public double SilentSec;
+
+        public DeckSource(ISampleProvider s, object lk) { src = s; readLock = lk; ch = s.WaveFormat.Channels; rate = s.WaveFormat.SampleRate; }
+        public WaveFormat WaveFormat { get { return src.WaveFormat; } }
+        public double Position { get { return Interlocked.Read(ref samples) / (double)(rate * ch); } }
+        public void SetPosition(double sec) { Interlocked.Exchange(ref samples, (long)(sec * rate) * ch); }
+        public float Gain { get { return gain; } }
+
+        public void FadeTo(float t, double sec)
+        {
+            lock (this)
+            {
+                target = t;
+                if (sec <= 0.001) { gain = t; step = 0; }
+                else step = Math.Abs(t - gain) / (float)(sec * rate);
+            }
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int n;
+            try { lock (readLock) { n = src.Read(buffer, offset, count); } }
+            catch { n = 0; }
+            if (n <= 0) { Ended = true; return 0; }
+            float g, t, st;
+            lock (this) { g = gain; t = target; st = step; }
+            float pk = 0;
+            for (int i = 0; i < n; i += ch)
+            {
+                if (g != t) { if (g < t) { g += st; if (g > t) g = t; } else { g -= st; if (g < t) g = t; } }
+                for (int c = 0; c < ch && i + c < n; c++)
+                {
+                    float v = buffer[offset + i + c];
+                    float a = v < 0 ? -v : v; if (a > pk) pk = a;
+                    buffer[offset + i + c] = v * g;
+                }
+            }
+            lock (this) { if (target == t) gain = g; }
+            Peak = pk;
+            if (pk < 0.0056f) SilentSec += n / (double)(rate * ch); else SilentSec = 0;   // מתחת ל- ‎-45dB
+            Interlocked.Add(ref samples, n);
+            if (n < count) Ended = true;
+            return n;
+        }
+    }
+
+    class Deck
+    {
+        public Track Track;
+        public WaveStream Reader;
+        public DeckSource Src;
+        public double Duration;
+        public bool NextRequested;
+        public DateTime OutAt;
+        public readonly object Lock = new object();
+        public void Close() { try { if (Reader != null) Reader.Dispose(); } catch { } Reader = null; }
+    }
+
+    /// <summary>מנוע השמע: מנגן ישירות מהדיסק (בלי לטעון קובץ שלם לזיכרון), שני דקים ומעבר חופף.</summary>
+    class AudioEngine : IDisposable
+    {
+        public const int Rate = 44100;
+        MixingSampleProvider mixer;
+        VolumeSampleProvider master;
+        MeteringSampleProvider meter;
+        IWavePlayer output;
+        Thread pump; volatile bool pumpRun;
+        Timer timer;
+        readonly object sync = new object(), tickLock = new object();
+        Deck cur;
+        readonly List<Deck> old = new List<Deck>();
+        int device = -1;
+        DateTime reinitAt = DateTime.MinValue;
+
+        public volatile float PeakL, PeakR;
+        public volatile bool Paused;
+        public double CrossfadeSec = 3;
+        public bool TrimSilence = true;
+        public bool TestMode;
+        public double TestSpeed = 1;
+
+        /// <summary>נקרא מחוט-הטיימר כשהשיר הנוכחי מתקרב לסופו — כאן מתחילים את הבא.</summary>
+        public event Action<Track> NeedNext;
+        public event Action Idle;
+
+        public void Init(int deviceNumber)
+        {
+            device = deviceNumber;
+            mixer = new MixingSampleProvider(WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2)) { ReadFully = true };
+            master = new VolumeSampleProvider(mixer);
+            meter = new MeteringSampleProvider(master, Rate / 25);
+            meter.StreamVolume += (s, e) => { PeakL = e.MaxSampleValues[0]; PeakR = e.MaxSampleValues.Length > 1 ? e.MaxSampleValues[1] : e.MaxSampleValues[0]; };
+            if (TestMode) StartPump(); else OpenOutput();
+            timer = new Timer(Tick, null, 50, 50);
+        }
+
+        void OpenOutput()
+        {
+            try
+            {
+                var wo = new WaveOutEvent { DesiredLatency = 160, NumberOfBuffers = 3, DeviceNumber = device };
+                wo.PlaybackStopped += (s, e) => { if (e.Exception != null) { Program.Log("output stopped: " + e.Exception.Message); reinitAt = DateTime.UtcNow.AddSeconds(2); } };
+                wo.Init(new SampleToWaveProvider16(meter));
+                wo.Play();
+                output = wo;
+            }
+            catch (Exception e)
+            {
+                Program.Log("output init: " + e.Message);
+                output = null;
+                if (device != -1) { device = -1; OpenOutput(); return; }
+                reinitAt = DateTime.UtcNow.AddSeconds(5);
+            }
+        }
+
+        void StartPump()
+        {
+            pumpRun = true;
+            pump = new Thread(() =>
+            {
+                var buf = new float[Rate * 2 / 20];
+                var sw = System.Diagnostics.Stopwatch.StartNew(); double due = 0;
+                while (pumpRun)
+                {
+                    if (!Paused) meter.Read(buf, 0, buf.Length);
+                    due += 50.0 / TestSpeed;
+                    int wait = (int)(due - sw.ElapsedMilliseconds);
+                    if (wait > 0) Thread.Sleep(wait);
+                }
+            }) { IsBackground = true, Name = "pump" };
+            pump.Start();
+        }
+
+        public static List<string> Devices()
+        {
+            var l = new List<string>();
+            try { for (int i = 0; i < WaveOut.DeviceCount; i++) l.Add(WaveOut.GetCapabilities(i).ProductName); } catch { }
+            return l;
+        }
+
+        public void SetDevice(int n)
+        {
+            if (TestMode || n == device) return;
+            device = n;
+            try { if (output != null) { output.Stop(); output.Dispose(); } } catch { }
+            output = null; OpenOutput();
+            if (Paused && output != null) try { output.Pause(); } catch { }
+        }
+
+        public float Volume { get { return master == null ? 1 : master.Volume; } set { if (master != null) master.Volume = Math.Max(0, Math.Min(1.5f, value)); } }
+
+        static WaveStream OpenReader(string file)
+        {
+            string ext = (Path.GetExtension(file) ?? "").ToLowerInvariant();
+            if (ext == ".ogg" || ext == ".oga") return new NAudio.Vorbis.VorbisWaveReader(file);
+            if (ext == ".wav") { try { return new WaveFileReader(file); } catch { } }
+            if (ext == ".aif" || ext == ".aiff") { try { return new AiffFileReader(file); } catch { } }
+            try { return new MediaFoundationReader(file); }
+            catch (Exception) { if (ext == ".mp3") return new Mp3FileReader(file); throw; }
+        }
+
+        Deck OpenDeck(Track t)
+        {
+            if (!File.Exists(t.File)) throw new FileNotFoundException("הקובץ לא נמצא");
+            var r = OpenReader(t.File);
+            try
+            {
+                ISampleProvider sp = r.ToSampleProvider();
+                if (sp.WaveFormat.Channels == 1) sp = new MonoToStereoSampleProvider(sp);
+                else if (sp.WaveFormat.Channels != 2) sp = new MultiplexingSampleProvider(new[] { sp }, 2);
+                if (sp.WaveFormat.SampleRate != Rate) sp = new WdlResamplingSampleProvider(sp, Rate);
+                var d = new Deck { Track = t, Reader = r, Duration = r.TotalTime.TotalSeconds };
+                d.Src = new DeckSource(sp, d.Lock);
+                return d;
+            }
+            catch { r.Dispose(); throw; }
+        }
+
+        /// <summary>מתחיל שיר. השיר הקודם יורד בפייד של fadeOutSec ונסגר.</summary>
+        public bool Play(Track t, double fadeOutSec, out string error)
+        {
+            error = null;
+            Deck d;
+            try { d = OpenDeck(t); }
+            catch (Exception e) { error = e.Message; return false; }
+            lock (sync)
+            {
+                if (cur != null)
+                {
+                    cur.Src.FadeTo(0, fadeOutSec);
+                    cur.OutAt = DateTime.UtcNow.AddSeconds(fadeOutSec + 0.25);
+                    old.Add(cur);
+                }
+                cur = d;
+                mixer.AddMixerInput(d.Src);
+            }
+            if (d.Duration > 0 && Math.Abs(t.Duration - d.Duration) > 0.5) t.Duration = Math.Round(d.Duration, 2);
+            if (Paused) Resume();
+            return true;
+        }
+
+        public void Stop(double fadeSec)
+        {
+            lock (sync)
+            {
+                if (cur == null) return;
+                cur.Src.FadeTo(0, fadeSec);
+                cur.OutAt = DateTime.UtcNow.AddSeconds(fadeSec + 0.25);
+                cur.NextRequested = true;
+                old.Add(cur); cur = null;
+            }
+        }
+
+        public void Pause() { Paused = true; try { if (output != null) output.Pause(); } catch { } PeakL = PeakR = 0; }
+        public void Resume() { Paused = false; try { if (output != null) output.Play(); } catch { } }
+
+        public Track Current { get { lock (sync) return cur == null ? null : cur.Track; } }
+        public double Position { get { lock (sync) return cur == null ? 0 : Math.Min(cur.Src.Position, cur.Duration > 0 ? cur.Duration : double.MaxValue); } }
+        public double Duration { get { lock (sync) return cur == null ? 0 : cur.Duration; } }
+
+        public void Seek(double sec)
+        {
+            Deck d; lock (sync) d = cur;
+            if (d == null || d.Duration <= 0) return;
+            sec = Math.Max(0, Math.Min(d.Duration - 0.5, sec));
+            try
+            {
+                lock (d.Lock) { d.Reader.CurrentTime = TimeSpan.FromSeconds(sec); }
+                d.Src.SetPosition(sec); d.Src.SilentSec = 0;
+                if (d.Duration - sec > CrossfadeSec + 1) d.NextRequested = false;
+            }
+            catch (Exception e) { Program.Log("seek: " + e.Message); }
+        }
+
+        void Tick(object _)
+        {
+            if (!Monitor.TryEnter(tickLock)) return;
+            try
+            {
+                Track need = null; bool idle = false;
+                if (!TestMode && output == null && reinitAt != DateTime.MinValue && DateTime.UtcNow >= reinitAt) { reinitAt = DateTime.MinValue; OpenOutput(); }
+                else if (!TestMode && output != null && reinitAt != DateTime.MinValue && DateTime.UtcNow >= reinitAt)
+                {
+                    reinitAt = DateTime.MinValue;
+                    try { output.Dispose(); } catch { }
+                    output = null; OpenOutput();
+                }
+                lock (sync)
+                {
+                    for (int i = old.Count - 1; i >= 0; i--)
+                    {
+                        var d = old[i];
+                        if (d.Src.Ended || DateTime.UtcNow >= d.OutAt)
+                        {
+                            try { mixer.RemoveMixerInput(d.Src); } catch { }
+                            d.Close(); old.RemoveAt(i);
+                        }
+                    }
+                    if (cur != null && !Paused)
+                    {
+                        double pos = cur.Src.Position, rem = cur.Duration - pos;
+                        bool end = cur.Src.Ended;
+                        if (!cur.NextRequested)
+                        {
+                            bool silentTail = TrimSilence && pos > 20 && rem < 20 && cur.Src.SilentSec >= 1.2;
+                            if (end || (cur.Duration > 0 && rem <= CrossfadeSec) || silentTail) { cur.NextRequested = true; need = cur.Track; }
+                        }
+                        else if (end)
+                        {
+                            try { mixer.RemoveMixerInput(cur.Src); } catch { }
+                            cur.Close(); cur = null; idle = true;
+                        }
+                    }
+                }
+                if (need != null) { var h = NeedNext; if (h != null) try { h(need); } catch (Exception e) { Program.Log("NeedNext: " + e); } }
+                if (idle) { PeakL = PeakR = 0; var h = Idle; if (h != null) try { h(); } catch (Exception e) { Program.Log("Idle: " + e); } }
+            }
+            finally { Monitor.Exit(tickLock); }
+        }
+
+        public void Dispose()
+        {
+            try { if (timer != null) timer.Dispose(); } catch { }
+            pumpRun = false;
+            try { if (output != null) { output.Stop(); output.Dispose(); } } catch { }
+            lock (sync) { if (cur != null) cur.Close(); foreach (var d in old) d.Close(); old.Clear(); cur = null; }
+        }
+    }
+}
