@@ -127,6 +127,7 @@ namespace RadioStudio
                     if (s.HostLog == null) s.HostLog = new List<HostLogItem>();
                     if (s.Meta == null) s.Meta = new MetaSettings();
                     if (s.Programs == null) s.Programs = new List<Prog>();
+                    if (s.Host != null && s.Host.Specials == null) s.Host.Specials = new List<HostSpecial>();
                     if (s.HolyRanges == null) s.HolyRanges = new List<HolyRange>();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
                     foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }

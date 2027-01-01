@@ -34,10 +34,15 @@ namespace RadioStudio
         public bool LlmOn; public string LlmKey = "", LlmModel = "claude-opus-5-6", Effort = "medium";
         public string Style = "תחנת רדיו ישראלית בדרום פלורידה. הקהל: ישראלים ודוברי עברית שחיים בחו״ל ומתגעגעים לארץ. אווירה חמה, משפחתית ואופטימית.";
         public string Freq = "";                   // תדרים לאמירה בשידור, במילים
+        public bool HourClose = true;              // סגירת שעה: פרידה קצרה בדקות האחרונות של השעה
+        public bool Wiki = true;                   // מידע על האמן מוויקיפדיה (רק בכתיבה עם Claude)
+        public List<HostSpecial> Specials = new List<HostSpecial>();
         public bool HourOpen = true;               // פתיחת שעה: ברכה, שם התחנה, השעה והצגה עצמית
         public bool WeatherOn; public string WeatherHours = "8,13,18", City = "מיאמי", Unit = "C";
         public double Lat = 25.7617, Lon = -80.1918;
     }
+
+    public class HostSpecial { public string Text = ""; public bool On = true; public string From = "00:00", To = "23:59"; public int EveryMin = 60; public long Last; }
 
     public class HostLogItem { public long At; public string Who, Text, Src, Note; }
 
@@ -50,9 +55,12 @@ namespace RadioStudio
         readonly object sync = new object();
         int songsSince; bool busy; string lastPres = "";
         readonly List<DateTime> spoke = new List<DateTime>();
-        class Clip { public string PrevFile, NextFile, Path, Text, Who, Src, OpenKey, WxKey; }
+        class Clip { public string PrevFile, NextFile, Path, Text, Who, Src, OpenKey, WxKey, CloseKey; public HostSpecial Special; }
+        string closeKey = "";
+        readonly Dictionary<string, string> wikiCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public static string WikiBase = Environment.GetEnvironmentVariable("RADIO_WIKI_URL") ?? "https://he.wikipedia.org";
         string openKey = "", wxKey = "";
-        class Extra { public bool Open; public string Wx, OpenKey, WxKey; public DateTime Air; }
+        class Extra { public bool Open, Close; public string Wx, OpenKey, WxKey, Wiki; public HostSpecial Special; public DateTime Air; }
         Clip ready;
         readonly Random rnd = new Random();
         public static string ElBase = Environment.GetEnvironmentVariable("RADIO_EL_URL") ?? "https://api.elevenlabs.io";
@@ -88,7 +96,7 @@ namespace RadioStudio
                 songsSince++;
                 if (ready != null)
                 {
-                    if (prev != null && ready.PrevFile == prev.File && ready.NextFile == cur.File) { play = ready; if (play.OpenKey != null) openKey = play.OpenKey; if (play.WxKey != null) wxKey = play.WxKey; }   // מסמנים מיד — ההכנה הבאה רצה במקביל
+                    if (prev != null && ready.PrevFile == prev.File && ready.NextFile == cur.File) { play = ready; if (play.OpenKey != null) openKey = play.OpenKey; if (play.WxKey != null) wxKey = play.WxKey; if (play.CloseKey != null) closeKey = play.CloseKey; if (play.Special != null) play.Special.Last = Store.NowMs(); }   // מסמנים מיד — ההכנה הבאה רצה במקביל
                     else Log(ready.Who, ready.Text, ready.Src, "לא שודר — סדר השירים השתנה");
                     ready = null;
                 }
@@ -152,6 +160,7 @@ namespace RadioStudio
             if (Clean(C.ElKey).Length == 0) { Status = "⚠ חסר מפתח ElevenLabs"; return null; }
             string text = null, src = "תבנית", note = null;
             var ex = Plan(next != null);
+            if (C.LlmOn && C.Wiki && next != null && !ex.Open && !ex.Close && ex.Special == null) ex.Wiki = WikiFor(next.Artist);
             if (C.LlmOn && Clean(C.LlmKey).Length > 0)
             {
                 Status = "✍ Claude כותב…"; Fire();
@@ -167,7 +176,7 @@ namespace RadioStudio
             string path = Path.Combine(CacheDir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + (wav ? ".wav" : ".mp3"));
             File.WriteAllBytes(path, mp3);
             if (note != null) Log(P.Name, "", "Claude", "נכשל, נכתב מתבנית — " + note);
-            return new Clip { PrevFile = prev == null ? null : prev.File, NextFile = next == null ? null : next.File, Path = path, Text = text, Who = P.Name, Src = src, OpenKey = ex.Open ? ex.OpenKey : null, WxKey = ex.Wx != null ? ex.WxKey : null };
+            return new Clip { PrevFile = prev == null ? null : prev.File, NextFile = next == null ? null : next.File, Path = path, Text = text, Who = P.Name, Src = src, OpenKey = ex.Open ? ex.OpenKey : null, WxKey = ex.Wx != null ? ex.WxKey : null, CloseKey = ex.Close ? ex.OpenKey : null, Special = ex.Special };
         }
 
         static string Short(Exception e) { string m = (e.InnerException ?? e).Message ?? ""; m = Regex.Replace(m, @"sk[-_][A-Za-z0-9_\-]{6,}", "sk-…"); return m.Length > 160 ? m.Substring(0, 160) : m; }
@@ -188,7 +197,56 @@ namespace RadioStudio
                 if (Weather.Fetch(C.Lat, C.Lon, C.Unit == "F", out temp, out cond, out err)) ex.Wx = "ב" + C.City + " עכשיו " + temp + " מעלות" + (C.Unit == "F" ? " פרנהייט" : "") + (cond == null ? "" : ", " + cond);
                 else Program.Log("host weather: " + err);
             }
+            string ck; lock (sync) ck = closeKey;
+            ex.Close = transition && !ex.Open && C.HourClose && (air.Minute >= 54 || Environment.GetEnvironmentVariable("RADIO_TEST_CLOSE") != null) && ck != ex.OpenKey;
+            if (!ex.Open && !ex.Close)
+            {
+                long nowMs = Store.NowMs(); var tod = air.TimeOfDay;
+                List<HostSpecial> sp; lock (app) sp = (C.Specials ?? new List<HostSpecial>()).ToList();
+                ex.Special = sp.Where(x => x != null && x.On && !string.IsNullOrWhiteSpace(x.Text) && InWin(tod, x.From, x.To) && (nowMs - x.Last) / 60000.0 >= Math.Max(1, x.EveryMin)).OrderBy(x => x.Last).FirstOrDefault();
+            }
             return ex;
+        }
+        static bool InWin(TimeSpan t, string from, string to)
+        {
+            TimeSpan a, b; if (!TimeSpan.TryParse(from, out a)) a = TimeSpan.Zero; if (!TimeSpan.TryParse(to, out b)) b = new TimeSpan(23, 59, 0);
+            return a <= b ? (t >= a && t <= b) : (t >= a || t <= b);
+        }
+
+        static readonly System.Text.RegularExpressions.Regex MusicRe = new System.Text.RegularExpressions.Regex("זמר|זמרת|מוזיקאי|מוזיקאית|להקה|להקת|הרכב|יוצר|יוצרת|מלחין|מלחינה|פזמונאי|ראפר|ראפרית|תקליטן|נגן|נגנית|צמד|אלבום");
+        /// <summary>שתיים-שלוש עובדות על האמן מוויקיפדיה העברית — רק כשהערך נושא את שם האמן ועוסק במוזיקה.</summary>
+        string WikiFor(string artist)
+        {
+            artist = (artist ?? "").Trim(); if (artist.Length < 2) return null;
+            string hit; lock (wikiCache) if (wikiCache.TryGetValue(artist, out hit)) return hit;
+            string text = null;
+            try
+            {
+                Func<string, string> norm = x => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(x ?? "", @"\s*\(.*?\)\s*", " "), "[\"'״׳]", "").Trim().ToLowerInvariant();
+                Func<string, Dictionary<string, object>> get = url =>
+                {
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                    var rq = (HttpWebRequest)WebRequest.Create(url); rq.Timeout = 8000; rq.UserAgent = "RadioStudio/2 (radio automation)";
+                    using (var rs = rq.GetResponse()) using (var sr = new StreamReader(rs.GetResponseStream())) return new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                };
+                var q = get(WikiBase.TrimEnd('/') + "/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + Uri.EscapeDataString(artist));
+                var list = ((q["query"] as Dictionary<string, object>)["search"]) as System.Collections.ArrayList;
+                foreach (var o in list)
+                {
+                    string title = ((Dictionary<string, object>)o)["title"] as string;
+                    if (norm(title) != norm(artist) && !norm(title).StartsWith(norm(artist))) continue;
+                    var sm = get(WikiBase.TrimEnd('/') + "/api/rest_v1/page/summary/" + Uri.EscapeDataString(title.Replace(' ', '_')));
+                    object ty, exo, de; sm.TryGetValue("type", out ty); sm.TryGetValue("extract", out exo); sm.TryGetValue("description", out de);
+                    string extract = exo as string ?? "";
+                    if ((ty as string) != "standard" || extract.Length < 30 || !MusicRe.IsMatch(extract + " " + (de as string ?? ""))) continue;
+                    var parts = System.Text.RegularExpressions.Regex.Split(extract, @"(?<=[.!?])\s+").Take(3);
+                    text = string.Join(" ", parts); if (text.Length > 520) text = text.Substring(0, 520);
+                    break;
+                }
+            }
+            catch (Exception e) { Program.Log("host wiki: " + e.Message); return null; }   // תקלת רשת — לא שומרים, ננסה שוב
+            lock (wikiCache) { if (wikiCache.Count > 400) wikiCache.Clear(); wikiCache[artist] = text; }
+            return text;
         }
 
         string Template(Track prev, Track next, Extra ex, Presenter P)
@@ -197,6 +255,8 @@ namespace RadioStudio
             if (ex.Open) { int dot = body.IndexOf(". "); if (dot > 0 && body.Substring(0, dot).Contains(app.Settings.StationName ?? "\0")) body = body.Substring(dot + 2); }   // שם התחנה כבר נאמר בפתיחה
             if (ex.Open) body = "השעה " + ex.Air.Hour + ", אתם מאזינים ל" + app.Settings.StationName + (string.IsNullOrWhiteSpace(C.Freq) ? "" : ", " + C.Freq.Trim()) + ". כאן " + P.Name + ". " + body;
             if (ex.Wx != null) body = ex.Wx + ". " + body;
+            if (ex.Close) body = "עוד שעה של מוזיקה ישראלית מסתיימת כאן ב" + app.Settings.StationName + ". תודה שאתם איתנו, ומיד ממשיכים. " + body;
+            if (ex.Special != null) body = ex.Special.Text.Trim().TrimEnd('.') + ". " + body;
             return body;
         }
 
@@ -248,6 +308,9 @@ namespace RadioStudio
             if (ex.Wx != null) facts.Add("מזג האוויר: " + ex.Wx);
             if (ex.Open) user.Append("זו פתיחת שעה: פתח בברכת שלום חמה, שם התחנה" + (string.IsNullOrWhiteSpace(C.Freq) ? "" : " והתדרים") + ", השעה, והצגה עצמית בשם (כאן מותר להציג את עצמך). מותר עד שישים מילים.\n");
             if (ex.Wx != null) user.Append("שלב משפט קצר על מזג האוויר, לפי העובדות בלבד.\n");
+            if (ex.Close) user.Append("זו סגירת שעה: פרידה קצרה וחמה מהשעה שמסתיימת, תודה למאזינים, ושממשיכים מיד עם עוד מוזיקה. בלי להבטיח תוכן מסוים לשעה הבאה.\n");
+            if (ex.Special != null) { facts.Add("הודעה מיוחדת להעביר (בניסוח שלך, בלי לשנות שום פרט ובלי להוסיף פרטים): " + ex.Special.Text.Trim()); user.Append("שלב את ההודעה המיוחדת שבעובדות. מותר עד שישים מילים.\n"); }
+            if (ex.Wiki != null) { facts.Add("מידע מוויקיפדיה על האמן של השיר הבא (" + next.Artist + "): " + ex.Wiki); user.Append("מותר לשלב פרט אחד קצר ומעניין על האמן של השיר הבא, רק מתוך המידע מוויקיפדיה שבעובדות. אם אין שם משהו מעניין — לוותר.\n"); }
             user.Append(next != null ? "מה לכלול: התייחסות קצרה לשיר שהסתיים, ואז הצגת השיר הבא." : "מה לכלול: דיבור קצר על השיר והזמר שמתנגנים עכשיו, וזיהוי התחנה.").Append("\nעובדות:\n");
             foreach (var f in facts) user.Append("- ").Append(f).Append('\n');
             if (recent.Count > 0) { user.Append("\nהכרזות אחרונות (לא לחזור על הניסוחים שלהן):\n"); foreach (var r in recent) user.Append("- ").Append(r).Append('\n'); }
@@ -278,7 +341,7 @@ namespace RadioStudio
             if (!v3) t = Regex.Replace(tag.Replace(t, ""), @"\s+", " ").Trim();
             if (tag.Matches(t).Count > 4) throw new Exception("יותר מדי תגיות הבעה");
             if (Regex.IsMatch(tag.Replace(t, ""), @"[\[\]{}<>]")) throw new Exception("הטקסט כלל סימנים שאסור להקריא");
-            if (t.Length > (ex.Open ? 900 : 600)) throw new Exception("הטקסט ארוך מדי");
+            if (t.Length > (ex.Open || ex.Close || ex.Special != null ? 900 : 600)) throw new Exception("הטקסט ארוך מדי");
             Func<string, string> nrm = x => Regex.Replace((x ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
             if (next != null && !nrm(tag.Replace(t, " ")).Contains(nrm(next.Title))) throw new Exception("שם השיר הבא לא הופיע כמו שהוא");
             return t;

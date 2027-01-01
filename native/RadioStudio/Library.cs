@@ -293,6 +293,14 @@ namespace RadioStudio
                         var cats = Obj(ho, "cats"); var cw = Obj(cats, "weather"); var co = Obj(cats, "hourOpen");
                         if (cw != null) { c.WeatherOn = Bool(cw, "on"); if (Str(cw, "hours") != "") c.WeatherHours = Str(cw, "hours"); }
                         if (co != null && co.ContainsKey("on")) c.HourOpen = Bool(co, "on");
+                        var cc = Obj(cats, "hourClose"); if (cc != null && cc.ContainsKey("on")) c.HourClose = Bool(cc, "on");
+                        var ol = Obj(ho, "llm"); if (ol != null && ol.ContainsKey("wiki")) c.Wiki = Bool(ol, "wiki");
+                        object spo; if (ho.TryGetValue("specials", out spo) && spo is System.Collections.ArrayList)
+                            foreach (var sx in (System.Collections.ArrayList)spo)
+                            {
+                                var sd = sx as Dictionary<string, object>; string tx = Str(sd, "text").Trim(); if (sd == null || tx == "" || c.Specials.Any(q => q.Text == tx)) continue;
+                                c.Specials.Add(new HostSpecial { Text = tx, On = !sd.ContainsKey("on") || Bool(sd, "on"), From = Str(sd, "from") != "" ? Str(sd, "from") : "00:00", To = Str(sd, "to") != "" ? Str(sd, "to") : "23:59", EveryMin = Math.Max(1, Int(sd, "everyMin", 60)) });
+                            }
                         res.HostNote = (c.On ? "פעיל" : "כבוי") + " · מפתח ElevenLabs: " + (c.ElKey != "" ? "יש" : "אין") + " · " + c.F.Name + " ו" + c.M.Name + " · Claude: " + (c.LlmOn ? "פעיל" : "כבוי") + ", מפתח: " + (c.LlmKey != "" ? "יש" : "אין") + " · כל " + c.EverySongs + " שירים";
                     }
                     if (news)

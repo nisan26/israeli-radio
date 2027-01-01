@@ -11,6 +11,37 @@ namespace RadioStudio
     {
         HostEngine host; TabPage hostTab; Label hostStatus, hostCfg; DList lvHost; Button bHostOn;
 
+        void SpecialsDialog(Form owner)
+        {
+            var c = st.Host;
+            using (var f = new Form { Text = "הודעות מיוחדות של המגיש", Size = new Size(760, 470), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
+            {
+                var g = new DataGridView { Location = new Point(12, 40), Size = new Size(720, 330), AllowUserToAddRows = true, AllowUserToDeleteRows = true, RowHeadersWidth = 28, AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, RightToLeft = RightToLeft.Yes };
+                g.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "פעילה", Width = 50 });
+                g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "נוסח ההודעה", Width = 390, DefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True } });
+                g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "משעה", Width = 70 }); g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "עד שעה", Width = 70 }); g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "כל כמה דקות", Width = 90 });
+                List<HostSpecial> cur; lock (st) cur = c.Specials.ToList();
+                foreach (var x in cur) { int i = g.Rows.Add(x.On, x.Text, x.From, x.To, x.EveryMin.ToString()); g.Rows[i].Tag = x; }
+                g.DefaultValuesNeeded += (s, e) => { e.Row.Cells[0].Value = true; e.Row.Cells[2].Value = "00:00"; e.Row.Cells[3].Value = "23:59"; e.Row.Cells[4].Value = "60"; };
+                f.Controls.Add(new Label { Text = "כל שורה היא הודעה שהמגיש משלב בין שירים (למשל אירוע קהילתי). למחיקה: בחר שורה ולחץ Delete.", Location = new Point(12, 12), Size = new Size(720, 22) });
+                var ok = new Button { Text = "שמור", Location = new Point(12, 380), Size = new Size(180, 36), DialogResult = DialogResult.OK };
+                f.Controls.Add(g); f.Controls.Add(ok);
+                if (f.ShowDialog(owner) != DialogResult.OK) return;
+                g.EndEdit();
+                var res = new List<HostSpecial>();
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue; string text = (r.Cells[1].Value as string ?? "").Trim(); if (text.Length == 0) continue;
+                    var x = r.Tag as HostSpecial ?? new HostSpecial(); TimeSpan ts; int n;
+                    x.On = r.Cells[0].Value is bool && (bool)r.Cells[0].Value; x.Text = text;
+                    x.From = TimeSpan.TryParse(r.Cells[2].Value as string, out ts) ? ts.ToString(@"hh\:mm") : "00:00"; x.To = TimeSpan.TryParse(r.Cells[3].Value as string, out ts) ? ts.ToString(@"hh\:mm") : "23:59";
+                    x.EveryMin = int.TryParse(Convert.ToString(r.Cells[4].Value), out n) && n > 0 ? n : 60;
+                    res.Add(x);
+                }
+                lock (st) c.Specials = res; saveDirty = true;
+            }
+        }
+
         TabPage BuildHostTab()
         {
             host = new HostEngine(st, station, eng);
@@ -62,7 +93,7 @@ namespace RadioStudio
         void HostSettingsDialog()
         {
             var c = st.Host;
-            using (var f = new Form { Text = "הגדרות מגיש AI", Size = new Size(700, 760), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font, AutoScroll = true })
+            using (var f = new Form { Text = "הגדרות מגיש AI", Size = new Size(700, 860), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font, AutoScroll = true })
             {
                 int y = 12;
                 Action<string> head = t => { f.Controls.Add(new Label { Text = t, Location = new Point(16, y), Size = new Size(640, 22), Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(30, 70, 140) }); y += 26; };
@@ -98,6 +129,10 @@ namespace RadioStudio
                 var to = (TextBox)row("עד שעה", ltr(c.ActiveTo), 80);
                 var duck = (NumericUpDown)row("עוצמת המוזיקה בזמן הדיבור (%)", num(c.DuckPct, 0, 100), 70);
                 var hopen = (CheckBox)row("פתיחת שעה", new CheckBox { Text = "ברכה, שם התחנה, השעה והצגה עצמית — פעם בשעה", Checked = c.HourOpen }, 420);
+                var hclose = (CheckBox)row("סגירת שעה", new CheckBox { Text = "פרידה קצרה בדקות האחרונות של השעה", Checked = c.HourClose }, 420);
+                var wiki = (CheckBox)row("מידע על האמן", new CheckBox { Text = "פרט קצר מוויקיפדיה (רק בכתיבה עם Claude)", Checked = c.Wiki }, 420);
+                var spBtn = (Button)row("הודעות מיוחדות", new Button { Text = "ערוך הודעות… (" + c.Specials.Count + ")", Height = 28 }, 220);
+                spBtn.Click += (s, e) => { SpecialsDialog(f); spBtn.Text = "ערוך הודעות… (" + c.Specials.Count + ")"; };
                 var wxOn = (CheckBox)row("מזג אוויר", new CheckBox { Text = "פעיל", Checked = c.WeatherOn }, 100);
                 var wxH = (TextBox)row("   באילו שעות", ltr(c.WeatherHours), 160);
                 var wxCity = (TextBox)row("   שם העיר (כפי שאומרים)", new TextBox { Text = c.City }, 160);
@@ -113,7 +148,7 @@ namespace RadioStudio
                 c.M.On = mOn.Checked; c.M.Name = mName.Text.Trim(); c.M.Voice = mVoice.Text.Trim(); c.FemalePct = (int)pct.Value;
                 c.LlmOn = llmOn.Checked; c.LlmKey = llmKey.Text.Trim(); c.LlmModel = llmModel.Text.Trim().Length > 0 ? llmModel.Text.Trim() : "claude-opus-5-6";
                 c.Style = style.Text.Trim(); c.Freq = freq.Text.Trim();
-                c.HourOpen = hopen.Checked; c.WeatherOn = wxOn.Checked; c.WeatherHours = wxH.Text.Trim(); c.City = wxCity.Text.Trim(); c.Unit = wxF.Checked ? "F" : "C";
+                c.HourOpen = hopen.Checked; c.HourClose = hclose.Checked; c.Wiki = wiki.Checked; c.WeatherOn = wxOn.Checked; c.WeatherHours = wxH.Text.Trim(); c.City = wxCity.Text.Trim(); c.Unit = wxF.Checked ? "F" : "C";
                 { var ll = wxLat.Text.Split(','); double la, lo; if (ll.Length == 2 && double.TryParse(ll[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out la) && double.TryParse(ll[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lo)) { c.Lat = la; c.Lon = lo; } }
                 c.EverySongs = (int)every.Value; c.MaxPerHour = (int)maxH.Value; c.DuckPct = (int)duck.Value; c.TalkDelay = (double)delay.Value;
                 TimeSpan ts; if (TimeSpan.TryParse(from.Text.Trim(), out ts)) c.ActiveFrom = from.Text.Trim(); if (TimeSpan.TryParse(to.Text.Trim(), out ts)) c.ActiveTo = to.Text.Trim();
@@ -124,7 +159,8 @@ namespace RadioStudio
         void SelfTestHost()
         {
             if (Environment.GetEnvironmentVariable("RADIO_TEST_HOST") == null) return;
-            var c = st.Host; c.On = true; c.ElKey = "test-el"; c.LlmOn = Environment.GetEnvironmentVariable("RADIO_LLM_URL") != null; c.LlmKey = "sk-ant-api03-TESTKEY_abc-123"; c.EverySongs = 1; c.MaxPerHour = 50; c.ActiveFrom = "00:00"; c.ActiveTo = "23:59"; if (Environment.GetEnvironmentVariable("RADIO_WX_URL") != null) { c.WeatherOn = true; c.WeatherHours = string.Join(",", Enumerable.Range(0, 24)); }
+            var c = st.Host; c.On = true; c.ElKey = "test-el"; c.LlmOn = Environment.GetEnvironmentVariable("RADIO_LLM_URL") != null; c.LlmKey = "sk-ant-api03-TESTKEY_abc-123"; c.EverySongs = 1; c.MaxPerHour = 50; c.ActiveFrom = "00:00"; c.ActiveTo = "23:59"; { var sx = Environment.GetEnvironmentVariable("RADIO_TEST_SPECIAL"); if (sx != null) c.Specials.Add(new HostSpecial { Text = sx, EveryMin = 1000 }); }
+            if (Environment.GetEnvironmentVariable("RADIO_WX_URL") != null) { c.WeatherOn = true; c.WeatherHours = string.Join(",", Enumerable.Range(0, 24)); }
         }
     }
 }
