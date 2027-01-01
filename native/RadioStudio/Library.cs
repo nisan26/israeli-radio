@@ -139,18 +139,33 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public static int ImportOld(AppState st, string jsonFile, out string error)
+        public class ImportResult { public int Songs, Spots; public bool News, Shabbat; public string NewsNote = ""; }
+
+        static string OldPath(string f, string baseDir)
         {
-            error = null;
+            f = (f ?? "").Trim().Replace('/', Path.DirectorySeparatorChar);
+            if (f.Length == 0) return "";
+            try { if (!Path.IsPathRooted(f)) { string c = Path.Combine(baseDir, f); if (File.Exists(c)) return c; } } catch { }
+            return f;
+        }
+        static string Str(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v is string ? (string)v : ""; }
+        static int Int(Dictionary<string, object> d, string k, int def) { object v; if (d != null && d.TryGetValue(k, out v) && v != null) { try { return (int)Math.Round(Convert.ToDouble(v)); } catch { } } return def; }
+        static bool Bool(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v is bool && (bool)v; }
+        static Dictionary<string, object> Obj(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v as Dictionary<string, object> : null; }
+
+        /// <summary>ייבוא מהתוכנה הישנה — בוחרים מה לקחת: שירים · פרסומות וג'ינגלים · הגדרות חדשות ושבת.</summary>
+        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, out string error)
+        {
+            error = null; var res = new ImportResult();
+            string baseDir = Path.GetDirectoryName(Path.GetFullPath(jsonFile));
             try
             {
                 var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 var root = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(jsonFile));
-                int n = 0;
                 lock (st)
                 {
                     object o;
-                    if (root.TryGetValue("links", out o) && o is System.Collections.ArrayList)
+                    if (songs && root.TryGetValue("links", out o) && o is System.Collections.ArrayList)
                         foreach (var x in (System.Collections.ArrayList)o)
                         {
                             var d = x as Dictionary<string, object>; if (d == null) continue;
@@ -168,18 +183,18 @@ namespace RadioStudio
                             var d = x as Dictionary<string, object>; if (d == null) continue;
                             object ty, f, v;
                             if (!d.TryGetValue("file", out f) || !(f is string)) continue;
-                            string file = ((string)f).Replace('/', Path.DirectorySeparatorChar);
+                            string file = OldPath((string)f, baseDir);
                             d.TryGetValue("type", out ty);
                             string kind = ty as string;
-                            if (kind == "ad" || kind == "sponsor" || kind == "jingle") { if (ImportSpot(st, d, file, kind)) n++; continue; }
-                            if (kind != "song") continue;
+                            if (kind == "ad" || kind == "sponsor" || kind == "jingle") { if (spots && ImportSpot(st, d, file, kind)) res.Spots++; continue; }
+                            if (kind != "song" || !songs) continue;
                             if (have.Contains(file) || !IsAudio(file)) continue;
                             var t = FromFile(file, null);
                             if (d.TryGetValue("name", out v) && v is string && ((string)v).Length > 0) t.Title = (string)v;
                             if (d.TryGetValue("artist", out v) && v is string) t.Artist = (string)v;
                             if (d.TryGetValue("pl", out v) && v is string) t.Folder = (string)v;
                             if (d.TryGetValue("duration", out v) && v != null) { try { t.Duration = Convert.ToDouble(v); } catch { } }
-                            st.Tracks.Add(t); have.Add(file); n++;
+                            st.Tracks.Add(t); have.Add(file); res.Songs++;
                         }
                     object s;
                     if (root.TryGetValue("settings", out s) && s is Dictionary<string, object>)
@@ -188,10 +203,51 @@ namespace RadioStudio
                         if (((Dictionary<string, object>)s).TryGetValue("stationName", out nm) && nm is string && ((string)nm).Length > 0 && (string)nm != "תחנת הרדיו שלי")
                             st.Settings.StationName = (string)nm;
                     }
+                    var set = s as Dictionary<string, object>;
+                    if (spots && set != null)
+                    {
+                        var sh = Obj(set, "shabbat");
+                        if (sh != null)
+                        {
+                            st.Settings.ShabbatOn = Bool(sh, "on"); TimeSpan ts;
+                            if (TimeSpan.TryParse(Str(sh, "startHm"), out ts)) st.Settings.ShabbatStart = Str(sh, "startHm");
+                            if (TimeSpan.TryParse(Str(sh, "endHm"), out ts)) st.Settings.ShabbatEnd = Str(sh, "endHm");
+                            res.Shabbat = true;
+                        }
+                        var ap = Obj(set, "adPause"); if (ap != null) st.Settings.AdsPaused = Bool(ap, "on");
+                    }
+                    if (news)
+                    {
+                        // בתוכנה הישנה היו שני מנועים: "מנוע החדשות" (aiNews) והמנוע הוותיק (settings.news). לוקחים את זה שיש בו כתובת סטרים.
+                        var a = Obj(root, "aiNews"); var b = Obj(set, "news");
+                        var c = st.News;
+                        if (a != null && Str(a, "url").Trim().Length > 0)
+                        {
+                            c.Url = Str(a, "url").Trim(); c.IntroFile = OldPath(Str(a, "startFile"), baseDir); c.OutroFile = OldPath(Str(a, "endFile"), baseDir);
+                            c.On = Bool(a, "on"); c.MaxMin = Math.Max(1, Math.Min(60, Int(a, "maxMin", 6)));
+                            object v; if (a.TryGetValue("hours", out v)) c.Hours = Ints(v, 0, 23) ?? c.Hours; if (a.TryGetValue("days", out v)) c.Days = Ints(v, 0, 6) ?? c.Days;
+                            c.Minute = 0; res.News = true; res.NewsNote = "מנוע החדשות";
+                        }
+                        else if (b != null && Str(b, "streamUrl").Trim().Length > 0)
+                        {
+                            c.Url = Str(b, "streamUrl").Trim(); c.IntroFile = OldPath(Str(b, "introFile"), baseDir); c.OutroFile = OldPath(Str(b, "outroFile"), baseDir);
+                            c.On = Bool(b, "on") && Str(b, "source") == "stream"; c.Minute = Math.Max(0, Math.Min(59, Int(b, "minute", 0)));
+                            c.FixedSec = Math.Max(20, Math.Min(1800, Int(b, "streamSec", 180)));
+                            object v; if (b.TryGetValue("hours", out v)) c.Hours = Ints(v, 0, 23) ?? c.Hours; if (b.TryGetValue("days", out v)) c.Days = Ints(v, 0, 6) ?? c.Days;
+                            res.News = true; res.NewsNote = "חדשות מסטרים";
+                        }
+                        if (res.News)
+                        {
+                            var miss = new List<string>();
+                            if (c.IntroFile != "" && !File.Exists(c.IntroFile)) miss.Add("קובץ הפתיח");
+                            if (c.OutroFile != "" && !File.Exists(c.OutroFile)) miss.Add("קובץ הסיום");
+                            if (miss.Count > 0) res.NewsNote += " · לא נמצא במחשב: " + string.Join(", ", miss) + " — בחר אותם מחדש בהגדרות חדשות";
+                        }
+                    }
                 }
-                return n;
+                return res;
             }
-            catch (Exception e) { error = e.Message; return 0; }
+            catch (Exception e) { error = e.Message; return res; }
         }
     }
 }

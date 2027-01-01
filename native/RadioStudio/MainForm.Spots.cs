@@ -101,12 +101,13 @@ namespace RadioStudio
         void RefreshSpots()
         {
             if (lvSpots == null) return;
+            if ((DateTime.UtcNow - spotMissAt).TotalSeconds > 30) { spotMissAt = DateTime.UtcNow; List<Spot> all; lock (st) all = st.Spots.ToList(); foreach (var x in all) { try { x.T.Missing = !File.Exists(x.T.File); } catch { } } }
             lock (st) spotView = st.Spots.OrderBy(x => x.Kind == "ad" ? 0 : x.Kind == "sponsor" ? 1 : 2).ThenBy(x => x.T.Title ?? "", StringComparer.CurrentCultureIgnoreCase).ToList();
             lvSpots.VirtualListSize = spotView.Count; lvSpots.Invalidate();
             UpdateSpotStatus();
         }
 
-        DateTime spotStatusAt;
+        DateTime spotStatusAt, spotMissAt;
         void UpdateSpotStatus()
         {
             if (spotInfo == null) return;
