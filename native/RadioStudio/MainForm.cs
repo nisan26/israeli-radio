@@ -19,7 +19,7 @@ namespace RadioStudio
         }
     }
 
-    class MainForm : Form
+    partial class MainForm : Form
     {
         readonly AppState st;
         readonly AudioEngine eng = new AudioEngine();
@@ -163,11 +163,13 @@ namespace RadioStudio
             lvHist.RetrieveVirtualItem += (s, e) =>
             {
                 var h = e.ItemIndex < histView.Count ? histView[e.ItemIndex] : null;
-                e.Item = h == null ? new ListViewItem(new[] { "", "", "" }) : new ListViewItem(new[] { Store.FromMs(h.At).ToString("dd/MM HH:mm:ss"), h.Title ?? "", h.Artist ?? "" });
+                e.Item = h == null ? new ListViewItem(new[] { "", "", "" }) : new ListViewItem(new[] { Store.FromMs(h.At).ToString("dd/MM HH:mm:ss"), h.Title ?? "", h.Kind == null ? (h.Artist ?? "") : KindHe(h.Kind) });
+                if (h != null && h.Kind != null) e.Item.ForeColor = Color.FromArgb(190, 100, 0);
             };
             tpHist.Controls.Add(lvHist);
-            tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpHist);
-            tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); };
+            var tpSpots = BuildSpotsTab();
+            tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpHist);
+            tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); else if (tabs.SelectedTab == tpSpots) RefreshSpots(); };
             split.Panel2.Controls.Add(tabs);
 
             var ss = new Panel { Dock = DockStyle.Bottom, Height = 26, BackColor = Color.FromArgb(226, 232, 242) };
@@ -223,7 +225,8 @@ namespace RadioStudio
         void UiTick()
         {
             var cur = eng.Current;
-            now.Title = cur == null ? "" : cur.Title; now.Artist = cur == null ? "" : cur.Artist;
+            string ck = station.CurrentKind;
+            now.Title = cur == null ? "" : cur.Title; now.Artist = cur == null ? "" : (ck == "song" ? cur.Artist : KindHe(ck));
             now.Pos = eng.Position; now.Dur = eng.Duration; now.OnAir = station.OnAir; now.Paused = eng.Paused;
             now.Meter(eng.PeakL, eng.PeakR);
             now.Invalidate();
@@ -240,13 +243,15 @@ namespace RadioStudio
             int i = 1;
             foreach (var it in q)
             {
-                var li = new ListViewItem(new[] { (i++).ToString(), it.T.Title ?? "", it.T.Artist ?? "", Store.Fmt(it.T.Duration), it.Auto ? "אוטומטי" : "נבחר" }) { Tag = it.T };
-                if (!it.Auto) li.Font = new Font(lvQueue.Font, FontStyle.Bold);
+                var li = new ListViewItem(new[] { (i++).ToString(), it.T.Title ?? "", it.T.Artist ?? "", Store.Fmt(it.T.Duration), it.Spot != null ? KindHe(it.Kind) : it.Auto ? "אוטומטי" : "נבחר" }) { Tag = it.T };
+                if (it.Spot != null) { li.ForeColor = it.Kind == "jingle" ? Color.FromArgb(14, 130, 150) : Color.FromArgb(190, 100, 0); li.BackColor = Color.FromArgb(255, 248, 235); }
+                else if (!it.Auto) li.Font = new Font(lvQueue.Font, FontStyle.Bold);
                 lvQueue.Items.Add(li);
             }
             if (sel >= 0 && sel < lvQueue.Items.Count) lvQueue.Items[sel].Selected = true;
             lvQueue.EndUpdate();
-            now.NextUp = q.Count > 0 ? q[0].T.Display : "";
+            now.NextUp = q.Count > 0 ? (q[0].Spot != null ? KindHe(q[0].Kind) + " · " : "") + q[0].T.Display : "";
+            UpdateSpotStatus();
             bPlay.Text = station.OnAir ? "⏹  עצור שידור" : "▶  התחל שידור";
             bPlay.BackColor = station.OnAir ? Color.FromArgb(220, 60, 60) : Color.FromArgb(47, 107, 255);
             bPause.Text = eng.Paused ? "▶  המשך" : "⏸  השהה";
@@ -354,8 +359,8 @@ namespace RadioStudio
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string err; int n = Library.ImportOld(st, d.FileName, out err);
                 if (err != null) { Msg("הייבוא נכשל: " + err); return; }
-                ApplySettings(); saveDirty = true; RefreshFolders(); RefreshLib(); station.Fill(); queueDirty = true;
-                Msg("יובאו " + n.ToString("N0") + " שירים מהתוכנה הישנה.\nהפרסומות, החדשות והמגיש יתווספו בשלבים הבאים.");
+                ApplySettings(); saveDirty = true; RefreshFolders(); RefreshLib(); RefreshSpots(); station.Fill(); queueDirty = true;
+                Msg("יובאו " + n.ToString("N0") + " קבצים מהתוכנה הישנה (שירים, פרסומות, חסויות וג'ינגלים — כולל לוחות הזמנים).\nהחדשות והמגיש יתווספו בשלבים הבאים.");
             }
         }
 
@@ -441,7 +446,7 @@ namespace RadioStudio
         // ---------------------------------------------------------------- הגדרות
         void ShowSettings()
         {
-            using (var f = new Form { Text = "הגדרות", Size = new Size(520, 430), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
+            using (var f = new Form { Text = "הגדרות", Size = new Size(540, 560), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
             {
                 var tl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(14), AutoSize = true };
                 tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55)); tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -455,12 +460,18 @@ namespace RadioStudio
                 var dev = (ComboBox)row("כרטיס קול (יציאה)", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
                 dev.Items.Add("ברירת המחדל של Windows"); foreach (var x in AudioEngine.Devices()) dev.Items.Add(x);
                 dev.SelectedIndex = Math.Max(0, Math.Min(dev.Items.Count - 1, st.Settings.Device + 1));
+                var shb = (CheckBox)row("מצב שבת — בלי פרסומות וחסויות", new CheckBox { Checked = st.Settings.ShabbatOn });
+                var shA = (TextBox)row("כניסת שבת (יום שישי, שעה)", new TextBox { Text = st.Settings.ShabbatStart, RightToLeft = RightToLeft.No });
+                var shB = (TextBox)row("צאת שבת (יום שבת, שעה)", new TextBox { Text = st.Settings.ShabbatEnd, RightToLeft = RightToLeft.No });
                 var ok = new Button { Text = "שמור", Dock = DockStyle.Bottom, Height = 42, DialogResult = DialogResult.OK };
                 f.Controls.Add(tl); f.Controls.Add(ok); f.AcceptButton = ok;
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 st.Settings.StationName = name.Text.Trim(); st.Settings.CrossfadeSec = (double)cf.Value;
                 st.Settings.SongGapMin = (int)sg.Value; st.Settings.ArtistGapMin = (int)ag.Value;
                 st.Settings.TrimSilence = trim.Checked; st.Settings.AutoStart = auto.Checked; st.Settings.Device = dev.SelectedIndex - 1;
+                TimeSpan ts; st.Settings.ShabbatOn = shb.Checked;
+                if (TimeSpan.TryParse(shA.Text.Trim(), out ts)) st.Settings.ShabbatStart = shA.Text.Trim();
+                if (TimeSpan.TryParse(shB.Text.Trim(), out ts)) st.Settings.ShabbatEnd = shB.Text.Trim();
                 ApplySettings(); eng.SetDevice(st.Settings.Device); saveDirty = true;
             }
         }
@@ -484,12 +495,13 @@ namespace RadioStudio
             double sec = (DateTime.UtcNow - started).TotalSeconds;
             double limit = selfTest.Length > 2 ? double.Parse(selfTest[2]) : 20;
             var cur = eng.Current;
-            if (cur != null && cur.Title != lastTitle) { lastTitle = cur.Title; testLog.Add(sec.ToString("0.0") + "s PLAY " + cur.Display + " dur=" + eng.Duration.ToString("0.0")); }
+            if (cur != null && cur.Title != lastTitle) { lastTitle = cur.Title; testLog.Add(sec.ToString("0.0") + "s PLAY [" + station.CurrentKind + "] " + cur.Display + " dur=" + eng.Duration.ToString("0.0")); }
             if (testStage == 0 && sec > limit * 0.35)
             {
                 testStage = 1;
                 var extra = Environment.GetEnvironmentVariable("RADIO_TEST_DROP");
                 if (!string.IsNullOrEmpty(extra)) { AddPaths(extra.Split(';'), 0); lock (station.L) testLog.Add("DROP -> queue[0]=" + (station.Queue.Count > 0 ? station.Queue[0].T.Title + " auto=" + station.Queue[0].Auto : "none")); }
+                SelfTestSpots();
                 search.Text = "3"; RefreshLib(); testLog.Add("SEARCH '3' -> " + view.Count); search.Text = ""; RefreshLib();
             }
             if (testStage == 1 && sec > limit * 0.6) { testStage = 2; station.Skip(); testLog.Add(sec.ToString("0.0") + "s SKIP"); }
@@ -497,6 +509,7 @@ namespace RadioStudio
             {
                 testStage = 3;
                 lock (station.L) testLog.Add("QUEUE " + station.Queue.Count + ": " + string.Join(" | ", station.Queue.Select(q => q.T.Title)));
+                lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));
                 lock (st) testLog.Add("TRACKS " + st.Tracks.Count + " HISTORY " + st.History.Count + " META " + st.Tracks.Count(t => t.Meta) + " onAir=" + station.OnAir + " peak=" + eng.PeakL.ToString("0.00"));
                 var titles = st.History.Select(h => h.Title).ToList();
                 testLog.Add("REPEATS " + (titles.Count - titles.Distinct().Count()));

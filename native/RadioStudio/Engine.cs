@@ -70,6 +70,7 @@ namespace RadioStudio
         public DeckSource Src;
         public double Duration;
         public bool NextRequested;
+        public double Lead; public bool Trim;
         public DateTime OutAt;
         public readonly object Lock = new object();
         public void Close() { try { if (Reader != null) Reader.Dispose(); } catch { } Reader = null; }
@@ -196,11 +197,14 @@ namespace RadioStudio
         }
 
         /// <summary>מתחיל שיר. השיר הקודם יורד בפייד של fadeOutSec ונסגר.</summary>
-        public bool Play(Track t, double fadeOutSec, out string error)
+        public bool Play(Track t, double fadeOutSec, out string error) { return Play(t, fadeOutSec, CrossfadeSec, TrimSilence, out error); }
+
+        /// <param name="lead">כמה שניות לפני הסוף מתחילים את הפריט הבא (שיר: מעבר חופף · פרסומת: עד הסוף)</param>
+        public bool Play(Track t, double fadeOutSec, double lead, bool trim, out string error)
         {
             error = null;
             Deck d;
-            try { d = OpenDeck(t); }
+            try { d = OpenDeck(t); d.Lead = lead; d.Trim = trim; }
             catch (Exception e) { error = e.Message; return false; }
             lock (sync)
             {
@@ -246,7 +250,7 @@ namespace RadioStudio
             {
                 lock (d.Lock) { d.Reader.CurrentTime = TimeSpan.FromSeconds(sec); }
                 d.Src.SetPosition(sec); d.Src.SilentSec = 0;
-                if (d.Duration - sec > CrossfadeSec + 1) d.NextRequested = false;
+                if (d.Duration - sec > d.Lead + 1) d.NextRequested = false;
             }
             catch (Exception e) { Program.Log("seek: " + e.Message); }
         }
@@ -281,8 +285,8 @@ namespace RadioStudio
                         bool end = cur.Src.Ended;
                         if (!cur.NextRequested)
                         {
-                            bool silentTail = TrimSilence && pos > 20 && rem < 20 && cur.Src.SilentSec >= 1.2;
-                            if (end || (cur.Duration > 0 && rem <= CrossfadeSec) || silentTail) { cur.NextRequested = true; need = cur.Track; }
+                            bool silentTail = cur.Trim && pos > 20 && rem < 20 && cur.Src.SilentSec >= 1.2;
+                            if (end || (cur.Duration > 0 && rem <= cur.Lead) || silentTail) { cur.NextRequested = true; need = cur.Track; }
                         }
                         else if (end)
                         {

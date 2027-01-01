@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace RadioStudio
 {
-    class QItem { public Track T; public bool Auto; }
+    class QItem { public Track T; public bool Auto; public Spot Spot; public string Kind { get { return Spot == null ? "song" : Spot.Kind; } } }
 
     /// <summary>האוטומציה: רשימת ההשמעה, בחירת השיר הבא בלי חזרות, והיסטוריה.</summary>
     class Station
@@ -17,6 +17,9 @@ namespace RadioStudio
         public event Action Changed;      // נקרא מכל חוט — הממשק מעביר לחוט שלו
         public event Action<string> Note;
         readonly Random rnd = new Random();
+        System.Threading.Timer spotTimer;
+        int songsSinceJingle, jingleRot, posRotB, posRotA;
+        public volatile string CurrentKind = "song";
         const int Ahead = 10;
 
         public Station(AppState st, AudioEngine eng)
@@ -24,6 +27,7 @@ namespace RadioStudio
             St = st; Eng = eng;
             eng.NeedNext += t => { if (OnAir) PlayNext(Eng.CrossfadeSec); };
             eng.Idle += () => { if (OnAir) PlayNext(0); else Fire(); };
+            spotTimer = new System.Threading.Timer(_ => { try { SpotTick(DateTime.Now); } catch (Exception e) { Program.Log("spots: " + e); } }, null, 1000, 1000);
         }
 
         void Fire() { var h = Changed; if (h != null) h(); }
@@ -56,7 +60,7 @@ namespace RadioStudio
             }
             Fire();
         }
-        void Trim() { for (int i = Queue.Count - 1; i >= 0 && Queue.Count > Ahead; i--) if (Queue[i].Auto) Queue.RemoveAt(i); }
+        void Trim() { for (int i = Queue.Count - 1; i >= 0 && Queue.Count(q => q.Spot == null) > Ahead; i--) if (Queue[i].Auto) Queue.RemoveAt(i); }
 
         public void PlayNext(double fade)
         {
@@ -67,16 +71,27 @@ namespace RadioStudio
                 {
                     if (Queue.Count == 0) Fill();
                     if (Queue.Count == 0) { OnAir = false; Say("אין שירים לנגן — חבר תיקיית מוזיקה"); Fire(); return; }
+                    MaybeRotationJingle();
                     it = Queue[0]; Queue.RemoveAt(0);
                 }
                 string err;
-                if (Eng.Play(it.T, fade, out err))
+                bool song = it.Spot == null;
+                // שיר: מעבר חופף ודילוג על שקט · פרסומת/ג'ינגל: מתנגנים עד הסוף, בלי לחתוך
+                if (Eng.Play(it.T, fade, song ? Eng.CrossfadeSec : 0.12, song && Eng.TrimSilence, out err))
                 {
+                    CurrentKind = it.Kind;
                     lock (St)
                     {
-                        St.History.Add(new HistoryItem { At = Store.NowMs(), Title = it.T.Title, Artist = it.T.Artist, File = it.T.File });
+                        var h = new HistoryItem { At = Store.NowMs(), Title = it.T.Title, Artist = it.T.Artist, File = it.T.File, Kind = song ? null : it.Kind };
+                        St.History.Add(h);
                         if (St.History.Count > 3000) St.History.RemoveRange(0, St.History.Count - 3000);
+                        if (!song)
+                        {
+                            St.SpotLog.Add(h); if (St.SpotLog.Count > 30000) St.SpotLog.RemoveRange(0, St.SpotLog.Count - 30000);
+                            it.Spot.LastPlayed = h.At; it.Spot.Plays++;
+                        }
                     }
+                    if (song) songsSinceJingle++; else if (it.Kind == "jingle") songsSinceJingle = 0;
                     lock (L) Fill();
                     Fire(); return;
                 }
@@ -93,7 +108,7 @@ namespace RadioStudio
             lock (L)
             {
                 int guard = 0;
-                while (Queue.Count < Ahead && guard++ < Ahead * 2)
+                while (Queue.Count(q => q.Spot == null) < Ahead && guard++ < Ahead * 2)
                 {
                     var t = Pick(); if (t == null) break;
                     Queue.Add(new QItem { T = t, Auto = true });
@@ -111,8 +126,9 @@ namespace RadioStudio
             // גם מה שכבר ברשימה וגם מה שבאוויר נחשבים "נוגנו לאחרונה"
             var cur = Eng.Current;
             if (cur != null) { songs.Add(cur.Key); files.Add(cur.File); if (cur.ArtistKey != "") arts.Add(cur.ArtistKey); }
-            foreach (var q in Queue) { songs.Add(q.T.Key); files.Add(q.T.File); }
-            var lastArts = Queue.Skip(Math.Max(0, Queue.Count - 3)).Select(q => q.T.ArtistKey).Where(a => a != "");
+            var qs = Queue.Where(q => q.Spot == null).ToList();
+            foreach (var q in qs) { songs.Add(q.T.Key); files.Add(q.T.File); }
+            var lastArts = qs.Skip(Math.Max(0, qs.Count - 3)).Select(q => q.T.ArtistKey).Where(a => a != "");
             foreach (var a in lastArts) arts.Add(a);
             lock (St)
             {
@@ -121,6 +137,7 @@ namespace RadioStudio
                 {
                     var h = St.History[i];
                     if (h.At < sg && h.At < ag) break;
+                    if (h.Kind != null && h.Kind != "song") continue;
                     if (h.At >= sg) { songs.Add((h.Title ?? "").Trim().ToLowerInvariant()); if (h.File != null) files.Add(h.File); }
                     if (h.At >= ag && !string.IsNullOrEmpty(h.Artist)) arts.Add(h.Artist.Trim().ToLowerInvariant());
                 }
@@ -138,6 +155,114 @@ namespace RadioStudio
             }
             var rest = pool.Where(t => !Queue.Any(q => q.T == t) && t != cur).ToList();
             return rest.Count > 0 ? rest[rnd.Next(rest.Count)] : pool[rnd.Next(pool.Count)];
+        }
+
+        // ================================================================ פרסומות · חסויות · ג'ינגלים
+        public static bool ShabbatNow(Settings s, DateTime now)
+        {
+            if (!s.ShabbatOn) return false;
+            TimeSpan a, b;
+            if (!TimeSpan.TryParse(s.ShabbatStart, out a)) a = new TimeSpan(18, 0, 0);
+            if (!TimeSpan.TryParse(s.ShabbatEnd, out b)) b = new TimeSpan(20, 0, 0);
+            if (now.DayOfWeek == DayOfWeek.Friday) return now.TimeOfDay >= a;
+            if (now.DayOfWeek == DayOfWeek.Saturday) return now.TimeOfDay < b;
+            return false;
+        }
+        public bool AdsBlocked(DateTime now) { return St.Settings.AdsPaused || ShabbatNow(St.Settings, now); }
+
+        static int RandMin(Spot s, DateTime t)
+        {
+            unchecked { int h = 17; foreach (char c in (s.T.File ?? "") + t.ToString("yyyyMMddHH")) h = h * 31 + c; return (h & 0x7fffffff) % 56 + 2; }
+        }
+
+        public bool Eligible(Spot s, DateTime t)
+        {
+            if (!s.On || s.T.Missing) return false;
+            if ((s.Kind == "ad" || s.Kind == "sponsor") && AdsBlocked(t)) return false;
+            if (s.Days.Count == 0 || !s.Days.Contains((int)t.DayOfWeek)) return false;
+            if (s.Hours.Count > 0 && !s.Hours.Contains(t.Hour)) return false;
+            string ds = t.ToString("yyyy-MM-dd");
+            if (!string.IsNullOrEmpty(s.Start) && string.CompareOrdinal(ds, s.Start) < 0) return false;
+            if (!string.IsNullOrEmpty(s.End) && string.CompareOrdinal(ds, s.End) > 0) return false;
+            return true;
+        }
+        static bool Timed(Spot s) { return !(s.Kind == "jingle" && !string.IsNullOrEmpty(s.Pos)); }
+        public bool Match(Spot s, DateTime t)
+        {
+            if (!Timed(s) || !Eligible(s, t)) return false;
+            if (s.RandomMin) return RandMin(s, t) == t.Minute;
+            return s.Mins.Contains(t.Minute);
+        }
+
+        static int KindOrder(string k) { return k == "jingle" ? 0 : k == "ad" ? 1 : 2; }
+
+        /// <summary>מרכיב הפסקה לרגע נתון: ג'ינגל פתיחה · פרסומות · חסויות · ג'ינגל סגירה.</summary>
+        public List<Spot> BuildBreak(DateTime t, bool commit)
+        {
+            List<Spot> all; lock (St) all = St.Spots.ToList();
+            string key = t.ToString("yyyyMMddHHmm");
+            var due = all.Where(s => Match(s, t) && (!commit || string.CompareOrdinal(s.LastSlot ?? "", key) < 0))
+                .OrderBy(s => KindOrder(s.Kind)).ThenBy(s => s.Prio > 0 ? s.Prio : 999).ThenBy(s => s.T.Title ?? "", StringComparer.CurrentCulture).ToList();
+            if (due.Count == 0) return due;
+            if (commit) foreach (var s in due) s.LastSlot = key;
+            if (due.Any(s => s.Kind != "jingle"))
+            {
+                var before = all.Where(s => s.Kind == "jingle" && s.Pos == "before" && Eligible(s, t)).OrderBy(s => s.Prio > 0 ? s.Prio : 999).ThenBy(s => s.T.Title).ToList();
+                var after = all.Where(s => s.Kind == "jingle" && s.Pos == "after" && Eligible(s, t)).OrderBy(s => s.Prio > 0 ? s.Prio : 999).ThenBy(s => s.T.Title).ToList();
+                if (before.Count > 0) { due.Insert(0, before[(commit ? posRotB++ : posRotB) % before.Count]); }
+                if (after.Count > 0) { due.Add(after[(commit ? posRotA++ : posRotA) % after.Count]); }
+            }
+            return due;
+        }
+
+        void SpotTick(DateTime now)
+        {
+            if (!OnAir) return;
+            bool any = false;
+            for (int back = 2; back >= 0; back--)
+            {
+                var t = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(-back);
+                var br = BuildBreak(t, true);
+                if (br.Count == 0) continue;
+                lock (L)
+                {
+                    int at = 0; while (at < Queue.Count && Queue[at].Spot != null) at++;
+                    foreach (var s in br)
+                    {
+                        if (Queue.Any(q => q.Spot == s)) continue;
+                        Queue.Insert(at++, new QItem { T = s.T, Spot = s });
+                    }
+                }
+                any = true;
+            }
+            if (any) Fire();
+        }
+
+        /// <summary>נקרא בתוך הנעילה, לפני שליפת הפריט הבא: ג'ינגל בין שירים כל N שירים.</summary>
+        void MaybeRotationJingle()
+        {
+            int n = St.Settings.JingleEvery;
+            if (n <= 0 || songsSinceJingle < n || Queue.Count == 0 || Queue[0].Spot != null || CurrentKind != "song") return;
+            List<Spot> j; lock (St) j = St.Spots.Where(s => s.Kind == "jingle" && s.Rotate && Eligible(s, DateTime.Now)).OrderBy(s => s.T.Title).ToList();
+            if (j.Count == 0) return;
+            var pick = j[jingleRot++ % j.Count];
+            Queue.Insert(0, new QItem { T = pick.T, Spot = pick });
+            songsSinceJingle = 0;
+        }
+
+        public void QueueSpot(Spot s) { lock (L) { int at = 0; while (at < Queue.Count && Queue[at].Spot != null) at++; Queue.Insert(at, new QItem { T = s.T, Spot = s }); } Fire(); }
+
+        /// <summary>לוח השידור הקרוב: כל ההפסקות ב-hours השעות הבאות.</summary>
+        public List<KeyValuePair<DateTime, List<Spot>>> Upcoming(int hours)
+        {
+            var res = new List<KeyValuePair<DateTime, List<Spot>>>();
+            var t = DateTime.Now; t = new DateTime(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0).AddMinutes(1);
+            for (int i = 0; i < hours * 60; i++, t = t.AddMinutes(1))
+            {
+                var b = BuildBreak(t, false);
+                if (b.Count > 0) res.Add(new KeyValuePair<DateTime, List<Spot>>(t, b));
+            }
+            return res;
         }
     }
 }

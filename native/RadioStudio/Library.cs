@@ -88,6 +88,48 @@ namespace RadioStudio
             return true;
         }
 
+        static List<int> Ints(object o, int min, int max)
+        {
+            var l = new List<int>(); var a = o as System.Collections.ArrayList; if (a == null) return null;
+            foreach (var x in a) { try { int n = Convert.ToInt32(x); if (n >= min && n <= max && !l.Contains(n)) l.Add(n); } catch { } }
+            l.Sort(); return l;
+        }
+
+        static bool ImportSpot(AppState st, Dictionary<string, object> d, string file, string kind)
+        {
+            if (!IsAudio(file) || st.Spots.Any(x => string.Equals(x.T.File, file, StringComparison.OrdinalIgnoreCase))) return false;
+            var s = new Spot { Kind = kind, T = FromFile(file, null) };
+            s.T.Artist = ""; s.T.Title = Path.GetFileNameWithoutExtension(file);
+            object v;
+            if (d.TryGetValue("name", out v) && v is string && ((string)v).Length > 0) s.T.Title = (string)v;
+            if (d.TryGetValue("duration", out v) && v != null) { try { s.T.Duration = Convert.ToDouble(v); } catch { } }
+            s.Hours = Enumerable.Range(0, 24).ToList();
+            object po;
+            if (d.TryGetValue("plan", out po) && po is Dictionary<string, object>)
+            {
+                var p = (Dictionary<string, object>)po;
+                if (p.TryGetValue("on", out v) && v is bool) s.On = (bool)v;
+                if (p.TryGetValue("days", out v)) s.Days = Ints(v, 0, 6) ?? s.Days;
+                if (p.TryGetValue("hours", out v)) s.Hours = Ints(v, 0, 23) ?? s.Hours;
+                string mode = p.TryGetValue("mode", out v) ? v as string : "hour";
+                if (mode == "half") s.Mins = new List<int> { 30 };
+                else if (mode == "both") s.Mins = new List<int> { 0, 30 };
+                else if (mode == "random") s.RandomMin = true;
+                else if (mode == "exact" && p.TryGetValue("mins", out v)) { var m = Ints(v, 0, 59); if (m != null && m.Count > 0) s.Mins = m; }
+                if (p.TryGetValue("prio", out v) && v != null) { try { s.Prio = Convert.ToInt32(v); } catch { } }
+                if (p.TryGetValue("start", out v) && v is string) s.Start = (string)v;
+                if (p.TryGetValue("end", out v) && v is string) s.End = (string)v;
+                if (p.TryGetValue("pos", out v) && v is string && ((string)v == "before" || (string)v == "after")) s.Pos = (string)v;
+            }
+            st.Spots.Add(s); return true;
+        }
+
+        public static void ReadMetaDuration(Track t)
+        {
+            try { using (var f = TagLib.File.Create(t.File)) { double d = f.Properties != null ? f.Properties.Duration.TotalSeconds : 0; if (d > 0.2) t.Duration = Math.Round(d, 2); } } catch { }
+            t.Meta = true;
+        }
+
         // תגיות ישנות בקידוד שבור מופיעות כג'יבריש — במקרה כזה נשארים עם שם הקובץ
         static bool LooksOk(string s)
         {
@@ -125,9 +167,12 @@ namespace RadioStudio
                         {
                             var d = x as Dictionary<string, object>; if (d == null) continue;
                             object ty, f, v;
-                            if (!d.TryGetValue("type", out ty) || (ty as string) != "song") continue;
                             if (!d.TryGetValue("file", out f) || !(f is string)) continue;
                             string file = ((string)f).Replace('/', Path.DirectorySeparatorChar);
+                            d.TryGetValue("type", out ty);
+                            string kind = ty as string;
+                            if (kind == "ad" || kind == "sponsor" || kind == "jingle") { if (ImportSpot(st, d, file, kind)) n++; continue; }
+                            if (kind != "song") continue;
                             if (have.Contains(file) || !IsAudio(file)) continue;
                             var t = FromFile(file, null);
                             if (d.TryGetValue("name", out v) && v is string && ((string)v).Length > 0) t.Title = (string)v;

@@ -29,6 +29,26 @@ namespace RadioStudio
         public string Title;
         public string Artist;
         public string File;
+        public string Kind;        // null/song · ad · sponsor · jingle
+    }
+
+    /// <summary>פרסומת / חסות / ג'ינגל — לכל קובץ לוח זמנים משלו.</summary>
+    public class Spot
+    {
+        public Track T = new Track();
+        public string Kind = "ad";                 // ad · sponsor · jingle
+        public bool On = true;
+        public List<int> Days = new List<int> { 0, 1, 2, 3, 4, 5, 6 };
+        public List<int> Hours = new List<int>();
+        public List<int> Mins = new List<int> { 0 };
+        public bool RandomMin;                     // דקה אקראית בכל שעה
+        public int Prio;                           // 1 = ראשון · 0 = בלי עדיפות
+        public string Start = "", End = "";        // yyyy-MM-dd — תאריכי קמפיין
+        public string Pos = "";                    // ג'ינגל: before/after = צמוד להפסקת פרסומות
+        public bool Rotate;                        // ג'ינגל: גם בין שירים
+        public string LastSlot = "";
+        public long LastPlayed;
+        public int Plays;
     }
 
     public class Settings
@@ -42,6 +62,10 @@ namespace RadioStudio
         public bool AutoStart = false;
         public int Device = -1;
         public List<string> MusicFolders = new List<string>();
+        public bool AdsPaused;
+        public int JingleEvery = 0;                // ג'ינגל בין שירים כל N שירים (0 = כבוי)
+        public bool ShabbatOn;
+        public string ShabbatStart = "18:00", ShabbatEnd = "20:00";   // שישי → שבת
     }
 
     public class AppState
@@ -49,6 +73,8 @@ namespace RadioStudio
         public Settings Settings = new Settings();
         public List<Track> Tracks = new List<Track>();
         public List<HistoryItem> History = new List<HistoryItem>();
+        public List<Spot> Spots = new List<Spot>();
+        public List<HistoryItem> SpotLog = new List<HistoryItem>();
     }
 
     public static class Store
@@ -69,6 +95,10 @@ namespace RadioStudio
                     if (s.Settings.MusicFolders == null) s.Settings.MusicFolders = new List<string>();
                     if (s.Tracks == null) s.Tracks = new List<Track>();
                     if (s.History == null) s.History = new List<HistoryItem>();
+                    if (s.Spots == null) s.Spots = new List<Spot>();
+                    if (s.SpotLog == null) s.SpotLog = new List<HistoryItem>();
+                    s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
+                    foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }
                     s.Tracks.RemoveAll(t => t == null || string.IsNullOrEmpty(t.File));
                     return s;
                 }
