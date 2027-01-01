@@ -97,7 +97,7 @@ namespace RadioStudio
 
         static bool ImportSpot(AppState st, Dictionary<string, object> d, string file, string kind)
         {
-            if (!IsAudio(file) || st.Spots.Any(x => string.Equals(x.T.File, file, StringComparison.OrdinalIgnoreCase))) return false;
+            if (string.IsNullOrEmpty(file) || st.Spots.Any(x => string.Equals(x.T.File, file, StringComparison.OrdinalIgnoreCase))) return false;
             var s = new Spot { Kind = kind, T = FromFile(file, null) };
             s.T.Artist = ""; s.T.Title = Path.GetFileNameWithoutExtension(file);
             object v;
@@ -139,13 +139,21 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public class ImportResult { public int Songs, Spots; public bool News, Shabbat; public string NewsNote = ""; }
+        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(); }
 
         static string OldPath(string f, string baseDir)
         {
             f = (f ?? "").Trim().Replace('/', Path.DirectorySeparatorChar);
             if (f.Length == 0) return "";
-            try { if (!Path.IsPathRooted(f)) { string c = Path.Combine(baseDir, f); if (File.Exists(c)) return c; } } catch { }
+            try
+            {
+                if (File.Exists(f)) return f;
+                if (!Path.IsPathRooted(f)) { string c = Path.GetFullPath(Path.Combine(baseDir, f)); if (File.Exists(c)) return c; }
+                // התיקייה הועברה למחשב/מקום אחר: מחפשים את אותו קובץ בתיקיית "מדיה" שליד radio-data.json
+                string u = f.Replace('\\', '/'); const string mark = "/מדיה/"; int i = u.LastIndexOf(mark, StringComparison.Ordinal);
+                if (i >= 0) { string c = Path.Combine(baseDir, "מדיה", u.Substring(i + mark.Length).Replace('/', Path.DirectorySeparatorChar)); if (File.Exists(c)) return c; }
+            }
+            catch { }
             return f;
         }
         static string Str(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v is string ? (string)v : ""; }
@@ -177,6 +185,7 @@ namespace RadioStudio
                             }
                         }
                     var have = new HashSet<string>(st.Tracks.Select(t => t.File), StringComparer.OrdinalIgnoreCase);
+                    res.HasTracks = root.ContainsKey("tracks");
                     if (root.TryGetValue("tracks", out o) && o is System.Collections.ArrayList)
                         foreach (var x in (System.Collections.ArrayList)o)
                         {
@@ -186,7 +195,8 @@ namespace RadioStudio
                             string file = OldPath((string)f, baseDir);
                             d.TryGetValue("type", out ty);
                             string kind = ty as string;
-                            if (kind == "ad" || kind == "sponsor" || kind == "jingle") { if (spots && ImportSpot(st, d, file, kind)) res.Spots++; continue; }
+                            if (kind == "ad" || kind == "sponsor" || kind == "jingle") { res.SpotsInFile++; if (spots) { if (st.Spots.Any(q => string.Equals(q.T.File, file, StringComparison.OrdinalIgnoreCase))) res.SpotsDup++; else if (ImportSpot(st, d, file, kind)) res.Spots++; } continue; }
+                            if (kind == "song") res.SongsInFile++;
                             if (kind != "song" || !songs) continue;
                             if (have.Contains(file) || !IsAudio(file)) continue;
                             var t = FromFile(file, null);
@@ -218,30 +228,31 @@ namespace RadioStudio
                     }
                     if (news)
                     {
-                        // בתוכנה הישנה היו שני מנועים: "מנוע החדשות" (aiNews) והמנוע הוותיק (settings.news). לוקחים את זה שיש בו כתובת סטרים.
-                        var a = Obj(root, "aiNews"); var b = Obj(set, "news");
-                        var c = st.News;
-                        if (a != null && Str(a, "url").Trim().Length > 0)
+                        // בתוכנה הישנה היו כמה מנועי חדשות לאורך הגרסאות. בודקים את כולם ולוקחים את הפעיל שיש בו כתובת סטרים.
+                        var cs = Obj(root, "colSched");
+                        var cands = new List<string[]>();     // שם · כתובת · פתיח · סיום · פעיל · אחוז
+                        Action<string, Dictionary<string, object>, string, string, string, string> add = (name, d, ku, ki, ko, kp) =>
+                        { if (d != null) { res.Found.Add(name + (Str(d, ku).Trim().Length > 0 ? " (יש סטרים" + (Bool(d, "on") ? ", פעיל)" : ", כבוי)") : " (בלי סטרים)")); if (Str(d, ku).Trim().Length > 0) cands.Add(new[] { name, ku, ki, ko, kp }); } };
+                        var srcs = new Dictionary<string, Dictionary<string, object>>();
+                        srcs["מנוע החדשות"] = Obj(root, "aiNews"); srcs["זיהוי חדשות מסטרים"] = Obj(cs, "streamNews"); srcs["עמודת החדשות"] = Obj(cs, "news"); srcs["חדשות 2"] = Obj(root, "news2");
+                        add("מנוע החדשות", srcs["מנוע החדשות"], "url", "startFile", "endFile", "");
+                        add("זיהוי חדשות מסטרים", srcs["זיהוי חדשות מסטרים"], "url", "introFile", "outroFile", "introPct");
+                        add("עמודת החדשות", srcs["עמודת החדשות"], "streamUrl", "introFile", "outroFile", "matchPct");
+                        add("חדשות 2", srcs["חדשות 2"], "url", "startFile", "endFile", "");
+                        var pick = cands.FirstOrDefault(x => Bool(srcs[x[0]], "on")) ?? cands.FirstOrDefault();
+                        if (pick != null)
                         {
-                            c.Url = Str(a, "url").Trim(); c.IntroFile = OldPath(Str(a, "startFile"), baseDir); c.OutroFile = OldPath(Str(a, "endFile"), baseDir);
-                            c.On = Bool(a, "on"); c.MaxMin = Math.Max(1, Math.Min(60, Int(a, "maxMin", 6)));
-                            object v; if (a.TryGetValue("hours", out v)) c.Hours = Ints(v, 0, 23) ?? c.Hours; if (a.TryGetValue("days", out v)) c.Days = Ints(v, 0, 6) ?? c.Days;
-                            c.Minute = 0; res.News = true; res.NewsNote = "מנוע החדשות";
-                        }
-                        else if (b != null && Str(b, "streamUrl").Trim().Length > 0)
-                        {
-                            c.Url = Str(b, "streamUrl").Trim(); c.IntroFile = OldPath(Str(b, "introFile"), baseDir); c.OutroFile = OldPath(Str(b, "outroFile"), baseDir);
-                            c.On = Bool(b, "on") && Str(b, "source") == "stream"; c.Minute = Math.Max(0, Math.Min(59, Int(b, "minute", 0)));
-                            c.FixedSec = Math.Max(20, Math.Min(1800, Int(b, "streamSec", 180)));
-                            object v; if (b.TryGetValue("hours", out v)) c.Hours = Ints(v, 0, 23) ?? c.Hours; if (b.TryGetValue("days", out v)) c.Days = Ints(v, 0, 6) ?? c.Days;
-                            res.News = true; res.NewsNote = "חדשות מסטרים";
-                        }
-                        if (res.News)
-                        {
+                            var d = srcs[pick[0]]; var c = st.News;
+                            c.Url = Str(d, pick[1]).Trim(); c.IntroFile = OldPath(Str(d, pick[2]), baseDir); c.OutroFile = OldPath(Str(d, pick[3]), baseDir);
+                            c.On = Bool(d, "on"); c.Minute = Math.Max(0, Math.Min(59, Int(d, "minute", 0)));
+                            c.MaxMin = Math.Max(1, Math.Min(60, Int(d, "maxMin", c.MaxMin)));
+                            int fs = Int(d, "streamSec", 0); if (fs >= 20) c.FixedSec = Math.Min(1800, fs);
+                            object v; if (d.TryGetValue("hours", out v)) c.Hours = Ints(v, 0, 23) ?? c.Hours; if (d.TryGetValue("days", out v)) c.Days = Ints(v, 0, 6) ?? c.Days;
+                            res.News = true; res.NewsNote = pick[0];
                             var miss = new List<string>();
-                            if (c.IntroFile != "" && !File.Exists(c.IntroFile)) miss.Add("קובץ הפתיח");
-                            if (c.OutroFile != "" && !File.Exists(c.OutroFile)) miss.Add("קובץ הסיום");
-                            if (miss.Count > 0) res.NewsNote += " · לא נמצא במחשב: " + string.Join(", ", miss) + " — בחר אותם מחדש בהגדרות חדשות";
+                            if (c.IntroFile != "" && !File.Exists(c.IntroFile)) miss.Add("קובץ הפתיח (" + c.IntroFile + ")");
+                            if (c.OutroFile != "" && !File.Exists(c.OutroFile)) miss.Add("קובץ הסיום (" + c.OutroFile + ")");
+                            if (miss.Count > 0) res.NewsNote += "\nלא נמצא במחשב: " + string.Join(", ", miss) + " — בחר מחדש ב\"הגדרות חדשות\"";
                         }
                     }
                 }

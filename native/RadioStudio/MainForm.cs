@@ -377,8 +377,10 @@ namespace RadioStudio
                 ApplySettings(); saveDirty = true; RefreshFolders(); RefreshLib(); RefreshSpots(); station.Fill(); queueDirty = true;
                 if (jingleEvery != null) spotStatusAt = DateTime.MinValue;
                 var sb = new System.Text.StringBuilder("הייבוא הסתיים:\n");
-                if (ca) sb.Append("• פרסומות, חסויות וג'ינגלים: ").Append(r.Spots).Append(r.Shabbat ? " · מצב שבת יובא" : "").Append("\n");
-                if (cn) sb.Append("• חדשות: ").Append(r.News ? "יובאו (" + r.NewsNote + ")" : "לא נמצאה כתובת סטרים בקובץ").Append("\n");
+                if (!r.HasTracks) sb.Append("⚠ זה לא נראה כמו radio-data.json של התוכנה — אין בו רשימת קבצים. בדוק שבחרת את הקובץ הנכון.\n");
+                if (ca) sb.Append("• פרסומות, חסויות וג'ינגלים: בקובץ יש ").Append(r.SpotsInFile).Append(" · נוספו ").Append(r.Spots).Append(r.SpotsDup > 0 ? " · כבר היו " + r.SpotsDup : "").Append(r.Shabbat ? " · מצב שבת יובא" : "").Append("\n");
+                if (cn) sb.Append("• חדשות: ").Append(r.News ? "יובאו מ\"" + r.NewsNote + "\"" : "לא נמצאה כתובת סטרים. מה שיש בקובץ: " + (r.Found.Count > 0 ? string.Join(" · ", r.Found) : "אין הגדרות חדשות")).Append("\n");
+                Program.Log("import " + d.FileName + ": " + sb.ToString().Replace("\n", " | ") + " found=" + string.Join(";", r.Found));
                 if (cs) sb.Append("• שירים: ").Append(r.Songs.ToString("N0")).Append("\n");
                 if (ca && r.Spots > 0) { int miss; lock (st) miss = st.Spots.Count(x => !File.Exists(x.T.File)); if (miss > 0) sb.Append("\n⚠ ").Append(miss).Append(" קבצי פרסומת לא נמצאו במחשב הזה — בלשונית הפרסומות הם מסומנים \"קובץ חסר\"."); }
                 Msg(sb.ToString());
@@ -527,7 +529,7 @@ namespace RadioStudio
                 if (!string.IsNullOrEmpty(extra)) { AddPaths(extra.Split(';'), 0); lock (station.L) testLog.Add("DROP -> queue[0]=" + (station.Queue.Count > 0 ? station.Queue[0].T.Title + " auto=" + station.Queue[0].Auto : "none")); }
                 SelfTestSpots(); SelfTestNews();
                 { var imp = Environment.GetEnvironmentVariable("RADIO_TEST_IMPORT"); if (!string.IsNullOrEmpty(imp)) { string ie; int before = st.Tracks.Count; var r = Library.ImportOld(st, imp, false, true, true, out ie); var sp = st.Spots.FirstOrDefault(x => x.T.Title == "מבצע פסח");
-                    testLog.Add("IMPORT err=" + ie + " songs+=" + (st.Tracks.Count - before) + " spots=" + r.Spots + " news=" + r.News + " [" + r.NewsNote + "] url=" + st.News.Url + " hours=" + string.Join(",", st.News.Hours) + " intro=" + st.News.IntroFile + " on=" + st.News.On + " shabbat=" + st.Settings.ShabbatOn + " " + st.Settings.ShabbatStart + " paused=" + st.Settings.AdsPaused + (sp == null ? " SPOT-MISSING" : " spot: days=" + string.Join("", sp.Days) + " hours=" + string.Join(",", sp.Hours) + " mins=" + string.Join(",", sp.Mins) + " prio=" + sp.Prio + " end=" + sp.End + " kind=" + sp.Kind)); } }
+                    testLog.Add("IMPORT err=" + ie + " songs+=" + (st.Tracks.Count - before) + " spots=" + r.Spots + " news=" + r.News + " [" + r.NewsNote + "] dup=" + r.SpotsDup + " inFile=" + r.SpotsInFile + " found=" + string.Join(";", r.Found) + " url=" + st.News.Url + " hours=" + string.Join(",", st.News.Hours) + " intro=" + st.News.IntroFile + " on=" + st.News.On + " shabbat=" + st.Settings.ShabbatOn + " " + st.Settings.ShabbatStart + " paused=" + st.Settings.AdsPaused + (sp == null ? " SPOT-MISSING" : " spot: days=" + string.Join("", sp.Days) + " hours=" + string.Join(",", sp.Hours) + " mins=" + string.Join(",", sp.Mins) + " prio=" + sp.Prio + " end=" + sp.End + " kind=" + sp.Kind)); } }
                 search.Text = "3"; RefreshLib(); testLog.Add("SEARCH '3' -> " + view.Count); search.Text = ""; RefreshLib();
             }
             if (testStage == 1 && sec > limit * 0.6 && Environment.GetEnvironmentVariable("RADIO_TEST_NEWS") != null) testStage = 2;
