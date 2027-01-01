@@ -113,6 +113,8 @@ namespace RadioStudio
                     }
                 }
                 catch (WebException e) { ok = false; var r = e.Response as HttpWebResponse; msg = "שליחת התמונה נכשלה — " + (r != null ? "השרת החזיר " + (int)r.StatusCode : e.Message); }
+                catch (UriFormatException) { ok = false; msg = "כתובת מקלט התמונה שגויה: " + np + " — תקן אותה בהגדרות"; }
+                catch (Exception e) { ok = false; msg = "שליחת התמונה נכשלה — " + e.Message; }
             }
             string ftp = (C.FtpUrl ?? "").Trim();
             if (ftp.Length > 0 && bytes != null)
