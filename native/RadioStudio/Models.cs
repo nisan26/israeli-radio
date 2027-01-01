@@ -96,6 +96,7 @@ namespace RadioStudio
         public HostSettings Host = new HostSettings();
         public MetaSettings Meta = new MetaSettings();
         public List<Prog> Programs = new List<Prog>();
+        public HitsSettings Hits = new HitsSettings();
         public List<HolyRange> HolyRanges = new List<HolyRange>(); public long HolyFrom, HolyUntil; public int HolyGeo;
         public List<HostLogItem> HostLog = new List<HostLogItem>();
     }
@@ -127,6 +128,7 @@ namespace RadioStudio
                     if (s.HostLog == null) s.HostLog = new List<HostLogItem>();
                     if (s.Meta == null) s.Meta = new MetaSettings();
                     if (s.Programs == null) s.Programs = new List<Prog>();
+                    if (s.Hits == null) s.Hits = new HitsSettings(); if (s.Hits.List == null) s.Hits.List = new List<HitItem>(); if (s.Hits.Plays == null) s.Hits.Plays = new Dictionary<string, HitPlay>(); if (s.Hits.SrcOff == null) s.Hits.SrcOff = new List<string>(); if (s.Hits.Days == null) s.Hits.Days = new List<int> { 0, 1, 2, 3, 4, 5, 6 };
                     if (s.Host != null && s.Host.Specials == null) s.Host.Specials = new List<HostSpecial>();
                     if (s.HolyRanges == null) s.HolyRanges = new List<HolyRange>();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace RadioStudio
 {
-    class QItem { public Track T; public bool Auto; public Spot Spot; public string Kind { get { return Spot == null ? "song" : Spot.Kind; } } }
+    class QItem { public Track T; public bool Auto, Hit; public Spot Spot; public string Kind { get { return Spot == null ? "song" : Spot.Kind; } } }
 
     /// <summary>האוטומציה: רשימת ההשמעה, בחירת השיר הבא בלי חזרות, והיסטוריה.</summary>
     class Station
@@ -124,6 +124,19 @@ namespace RadioStudio
                 int guard = 0;
                 while (Queue.Count(q => q.Spot == null) < Ahead && guard++ < Ahead * 2)
                 {
+                    // 🔥 להיט אחרי כל N שירים רגילים
+                    var hp = HitPick; int every = Math.Max(1, St.Hits.Every);
+                    if (hp != null && St.Hits.On)
+                    {
+                        var qs = Queue.Where(q => q.Spot == null).ToList(); var ih = IsHit; int li = qs.FindLastIndex(q => q.Hit || (ih != null && ih(q.T)));
+                        int since = li >= 0 ? qs.Count - 1 - li : St.Hits.Since + qs.Count;
+                        if (since >= every)
+                        {
+                            var ex = new HashSet<string>(qs.Select(q => q.T.File), StringComparer.OrdinalIgnoreCase); var cu = Eng.Current; if (cu != null) ex.Add(cu.File);
+                            Track ht = null; try { ht = hp(ex); } catch { }
+                            if (ht != null) { Queue.Add(new QItem { T = ht, Auto = true, Hit = true }); continue; }
+                        }
+                    }
                     var t = Pick(); if (t == null) break;
                     Queue.Add(new QItem { T = t, Auto = true });
                 }
@@ -210,6 +223,8 @@ namespace RadioStudio
         }
         static bool Timed(Spot s) { return !(s.Kind == "jingle" && !string.IsNullOrEmpty(s.Pos)); }
         public Action SkipNews;
+        public Func<Track, bool> IsHit;
+        public Func<HashSet<string>, Track> HitPick;   // להיטים: מחזיר להיט לשילוב, או null
         public event Action<Track, string> ItemStarted;  // (הפריט, הסוג) — לשליחת "מה מתנגן"
         public event Action<Track, Track> SongStarted;   // (השיר הקודם, השיר שהתחיל)
         Track lastSong;

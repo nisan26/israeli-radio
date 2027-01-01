@@ -169,10 +169,10 @@ namespace RadioStudio
             };
             tpHist.Controls.Add(lvHist);
             var tpSpots = BuildSpotsTab();
-            var tpNews = BuildNewsTab(); var tpHost = BuildHostTab(); var tpProg = BuildProgTab();
+            var tpNews = BuildNewsTab(); var tpHost = BuildHostTab(); var tpProg = BuildProgTab(); var tpHits = BuildHitsTab();
             HolyCalendar.Refresh(st, false, () => { saveDirty = true; });
             meta = new MetaPusher(st); station.ItemStarted += (t, k) => meta.Now(t, k);
-            tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpNews); tabs.TabPages.Add(tpHost); tabs.TabPages.Add(tpProg); tabs.TabPages.Add(tpHist);
+            tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpNews); tabs.TabPages.Add(tpHost); tabs.TabPages.Add(tpProg); tabs.TabPages.Add(tpHits); tabs.TabPages.Add(tpHist);
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); else if (tabs.SelectedTab == tpSpots) RefreshSpots(); };
             split.Panel2.Controls.Add(tabs);
 
@@ -390,6 +390,7 @@ namespace RadioStudio
                 if (cs) sb.Append("• שירים: בקובץ יש ").Append(r.SongsInFile.ToString("N0")).Append(" · נוספו ").Append(r.Songs.ToString("N0")).Append("\n");
                 if (ch) sb.Append("• מגיש AI: ").Append(r.HostNote.Length > 0 ? r.HostNote : "לא נמצאו הגדרות מגיש בקובץ").Append("\n");
                 if (r.Programs > 0 || r.ProgramsInFile > 0) sb.Append("• תוכניות מתוזמנות: ").Append(r.Programs).Append(" נוספו (מתוך ").Append(r.ProgramsInFile).Append(" בקובץ)\n");
+                if (cg && r.HitsNote.Length > 0) sb.Append("• להיטים ישראליים: ").Append(r.HitsNote).Append("\n");
                 if (cg && r.MetaNote.Length > 0) sb.Append("• שרת השידור: ").Append(r.MetaNote).Append("\n");
                 if (cg) sb.Append("• הגדרות כלליות: ").Append(r.General.Count > 0 ? string.Join(" · ", r.General) : "לא נמצאו").Append("\n");
                 if (ca && r.Spots > 0) { int miss; lock (st) miss = st.Spots.Count(x => !File.Exists(x.T.File)); if (miss > 0) sb.Append("\n⚠ ").Append(miss).Append(" קבצי פרסומת לא נמצאו במחשב הזה — בלשונית הפרסומות הם מסומנים \"קובץ חסר\"."); }
@@ -553,6 +554,7 @@ namespace RadioStudio
         void SelfTestTick()
         {
             if (!hostTestInit) { hostTestInit = true; SelfTestHost(); if (Environment.GetEnvironmentVariable("RADIO_HEBCAL_URL") != null) { st.Settings.ShabbatOn = true; HolyCalendar.Refresh(st, true); }
+            if (HitsEngine.TestBase != null) { st.Hits.On = true; st.Hits.Every = 2; st.Hits.GapMin = 0; st.Hits.MaxDay = 2; st.Hits.From = 0; st.Hits.To = 23; hits.Fetch(true); }
             { var pf = Environment.GetEnvironmentVariable("RADIO_TEST_PROG"); if (!string.IsNullOrEmpty(pf)) { var pp = new Prog { T = Library.FromFile(pf, null), Time = DateTime.Now.AddMinutes(-3).ToString("HH:mm"), Cut = Environment.GetEnvironmentVariable("RADIO_TEST_PROGCUT") != null }; pp.T.Title = "תוכנית בדיקה"; pp.T.Artist = ""; lock (st) st.Programs.Add(pp); } }
             if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.NpUrl = MetaPusher.TestBase + "/np"; st.Meta.NpToken = "tok123"; st.Meta.LogoFile = Environment.GetEnvironmentVariable("RADIO_TEST_LOGO") ?? ""; st.Meta.DelaySec = 0.2; } }
             double sec = (DateTime.UtcNow - started).TotalSeconds;
@@ -581,7 +583,7 @@ namespace RadioStudio
                 testLog.Add("HOSTSTATUS " + host.Status + " duck=" + DeckSource.DuckTarget);
                 { string hn; bool hol = station.HolyNow(DateTime.Now, out hn); testLog.Add("HOLY now=" + hol + " name=" + hn + " ranges=" + st.HolyRanges.Count + " status=" + HolyCalendar.Status + " blocked=" + station.AdsBlocked(DateTime.Now) + " in3h=" + station.AdsBlocked(DateTime.Now.AddHours(3))); }
                 lock (st) foreach (var p in st.Programs) testLog.Add("PROG " + p.T.Title + " time=" + p.Time + " days=" + string.Join("", p.Days) + " date=" + p.Date + " cut=" + p.Cut + " key=" + p.LastKey + " on=" + p.On);
-                testLog.Add("ART " + meta.ArtLast); testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
+                lock (station.L) testLog.Add("HITQUEUE " + string.Join(" > ", station.Queue.Select(q => (q.Hit ? "🔥" : "") + q.T.Title))); testLog.Add("HITS " + hits.Status + " since=" + st.Hits.Since + " list=" + string.Join(" | ", st.Hits.List.Take(6).Select(x => x.Rank + ":" + x.Title + "[" + x.Srcs + "]" + (x.File != null ? "✔" + hits.PlaysToday(x.File) : "✖")))); testLog.Add("ART " + meta.ArtLast); testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
                 lock (st) testLog.Add("NEWSLOG " + string.Join(" | ", st.NewsLog.Select(n => n.Enter + " -> " + n.Exit + " " + n.Sec + "s")) + " maxIntro=" + maxI.ToString("0.00") + " maxOutro=" + maxO.ToString("0.00"));
                 lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));
                 lock (st) testLog.Add("TRACKS " + st.Tracks.Count + " HISTORY " + st.History.Count + " META " + st.Tracks.Count(t => t.Meta) + " onAir=" + station.OnAir + " peak=" + eng.PeakL.ToString("0.00"));

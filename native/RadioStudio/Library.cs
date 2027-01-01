@@ -139,7 +139,7 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = "", MetaNote = ""; public int Programs, ProgramsInFile; }
+        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = "", MetaNote = ""; public int Programs, ProgramsInFile; public string HitsNote = ""; }
 
         static string OldPath(string f, string baseDir)
         {
@@ -238,6 +238,15 @@ namespace RadioStudio
                             object dv; if (d.TryGetValue("days", out dv)) p.Days = Ints(dv, 0, 6) ?? p.Days;
                             st.Programs.Add(p); res.Programs++;
                         }
+                    var hi = Obj(root, "hits");
+                    if (general && hi != null)
+                    {
+                        var c = st.Hits; c.On = Bool(hi, "on"); c.From = Math.Max(0, Math.Min(23, Int(hi, "from", 6))); c.To = Math.Max(0, Math.Min(23, Int(hi, "to", 23))); c.Every = Math.Max(1, Int(hi, "every", 3)); c.MaxDay = Math.Max(1, Int(hi, "maxDay", 4));
+                        c.GapMin = Math.Max(0, Int(hi, "gapMin", 120)); c.Top = Math.Max(5, Int(hi, "top", 40)); if (Str(hi, "ytKey") != "") c.YtKey = Str(hi, "ytKey");
+                        object dv; if (hi.TryGetValue("days", out dv)) c.Days = Ints(dv, 0, 6) ?? c.Days;
+                        var so = Obj(hi, "srcOn"); if (so != null) c.SrcOff = so.Where(p => p.Value is bool && !(bool)p.Value).Select(p => p.Key).ToList();
+                        res.HitsNote = (c.On ? "פעיל" : "כבוי") + " · להיט כל " + c.Every + " שירים · " + c.Top + " מקומות";
+                    }
                     var mt = Obj(root, "meta");
                     if (general && mt != null && Str(mt, "host").Trim() != "")
                     {
