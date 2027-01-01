@@ -15,6 +15,7 @@ namespace RadioStudio
         readonly int ch, rate;
         float gain = 1f, target = 1f, step;
         float duck = 1f;
+        public float Norm = 1f;                            // איזון עוצמה של הקובץ הזה
         public static volatile float DuckTarget = 1f;      // המגיש מדבר → המוזיקה יורדת
         long samples;
         public volatile bool Ended;
@@ -46,7 +47,7 @@ namespace RadioStudio
             float g, t, st;
             lock (this) { g = gain; t = target; st = step; }
             float pk = 0;
-            float dk = duck, dt = DuckTarget, ds = 1f / (rate * 0.35f);
+            float dk = duck, dt = DuckTarget, ds = 1f / (rate * 0.35f), nm = Norm;
             for (int i = 0; i < n; i += ch)
             {
                 if (dk != dt) { if (dk < dt) { dk += ds; if (dk > dt) dk = dt; } else { dk -= ds; if (dk < dt) dk = dt; } }
@@ -55,7 +56,9 @@ namespace RadioStudio
                 {
                     float v = buffer[offset + i + c];
                     float a = v < 0 ? -v : v; if (a > pk) pk = a;
-                    buffer[offset + i + c] = v * g * dk;
+                    float o2 = v * g * dk * nm;
+                    if (o2 > 0.9f) o2 = 0.9f + (float)Math.Tanh((o2 - 0.9f) * 6f) / 10f; else if (o2 < -0.9f) o2 = -0.9f + (float)Math.Tanh((o2 + 0.9f) * 6f) / 10f;   // מגביל רך
+                    buffer[offset + i + c] = o2;
                 }
             }
             lock (this) { if (target == t) gain = g; }
@@ -103,6 +106,7 @@ namespace RadioStudio
         public bool TrimSilence = true;
         public bool TestMode;
         public double TestSpeed = 1;
+        public volatile bool Normalize = true;
 
         /// <summary>נקרא מחוט-הטיימר כשהשיר הנוכחי מתקרב לסופו — כאן מתחילים את הבא.</summary>
         public event Action<Track> NeedNext;
@@ -239,6 +243,7 @@ namespace RadioStudio
                 if (sp.WaveFormat.SampleRate != Rate) sp = new WdlResamplingSampleProvider(sp, Rate);
                 var d = new Deck { Track = t, Reader = r, Duration = r.TotalTime.TotalSeconds };
                 d.Src = new DeckSource(sp, d.Lock);
+                if (Normalize && t.GainOk) d.Src.Norm = (float)Math.Pow(10, t.Gain / 20.0);
                 return d;
             }
             catch { r.Dispose(); throw; }

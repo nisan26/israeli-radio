@@ -139,7 +139,7 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = ""; }
+        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = "", MetaNote = ""; }
 
         static string OldPath(string f, string baseDir)
         {
@@ -226,8 +226,17 @@ namespace RadioStudio
                             st.Settings.StationName = (string)nm;
                     }
                     var set = s as Dictionary<string, object>;
+                    var mt = Obj(root, "meta");
+                    if (general && mt != null && Str(mt, "host").Trim() != "")
+                    {
+                        var c = st.Meta; c.On = Bool(mt, "on"); c.Host = Str(mt, "host").Trim(); c.Port = Int(mt, "port", 8000); c.Pass = Str(mt, "pass"); c.Sid = Math.Max(1, Int(mt, "sid", 1));
+                        if (Str(mt, "kind") != "") c.Kind = Str(mt, "kind"); if (Str(mt, "mount") != "") c.Mount = Str(mt, "mount"); if (Str(mt, "tpl") != "") c.Tpl = Str(mt, "tpl");
+                        if (Str(mt, "newsTitle") != "") c.NewsTitle = Str(mt, "newsTitle"); c.DelaySec = Dbl(mt, "delaySec", 2); if (mt.ContainsKey("sendAds")) c.SendAds = Bool(mt, "sendAds");
+                        res.MetaNote = (c.On ? "פעיל" : "כבוי") + " · " + c.Host + ":" + c.Port + " · " + (c.Kind == "ice" ? "Icecast" : c.Kind == "sc1" ? "Shoutcast v1" : "Shoutcast v2");
+                    }
                     if (general && set != null)
                     {
+                        if (set.ContainsKey("normalize")) st.Settings.Normalize = Bool(set, "normalize");
                         // הגדרות כלליות: מעבר בין שירים, מרווחי חזרה, הפעלה אוטומטית
                         if (set.ContainsKey("fadeSec")) { st.Settings.CrossfadeSec = Math.Max(0, Math.Min(12, Int(set, "fadeSec", 3))); res.General.Add("מעבר בין שירים " + st.Settings.CrossfadeSec + " שנ׳"); }
                         if (set.ContainsKey("songGapMin")) { st.Settings.SongGapMin = Math.Max(0, Math.Min(1440, Int(set, "songGapMin", 60))); res.General.Add("אותו שיר לא חוזר " + st.Settings.SongGapMin + " דק׳"); }

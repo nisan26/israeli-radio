@@ -88,6 +88,7 @@ namespace RadioStudio
             mFile.DropDownItems.Add("סרוק מחדש את התיקיות", null, (s, e) => Rescan(true));
             mFile.DropDownItems.Add("נתק תיקייה…", null, (s, e) => RemoveFolder());
             mFile.DropDownItems.Add(new ToolStripSeparator());
+            mFile.DropDownItems.Add("שרת השידור — \"מה מתנגן\"…", null, (s, e) => MetaDialog());
             mFile.DropDownItems.Add("ייבוא מהתוכנה הישנה…", null, (s, e) => ImportOld());
             mFile.DropDownItems.Add(new ToolStripSeparator());
             mFile.DropDownItems.Add("יציאה", null, (s, e) => Close());
@@ -169,6 +170,7 @@ namespace RadioStudio
             tpHist.Controls.Add(lvHist);
             var tpSpots = BuildSpotsTab();
             var tpNews = BuildNewsTab(); var tpHost = BuildHostTab();
+            meta = new MetaPusher(st); station.ItemStarted += (t, k) => meta.Now(t, k);
             tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpNews); tabs.TabPages.Add(tpHost); tabs.TabPages.Add(tpHist);
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); else if (tabs.SelectedTab == tpSpots) RefreshSpots(); };
             split.Panel2.Controls.Add(tabs);
@@ -200,7 +202,7 @@ namespace RadioStudio
         void ApplySettings()
         {
             eng.CrossfadeSec = Math.Max(0, Math.Min(12, st.Settings.CrossfadeSec));
-            eng.TrimSilence = st.Settings.TrimSilence;
+            eng.TrimSilence = st.Settings.TrimSilence; eng.Normalize = st.Settings.Normalize;
             now.Station = st.Settings.StationName ?? "";
             vol.Value = Math.Max(0, Math.Min(100, st.Settings.Volume));
         }
@@ -360,6 +362,7 @@ namespace RadioStudio
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 bool cs, ca, cn, cg, ch;
+                int metaBefore = (st.Meta.Host ?? "").Length;
                 using (var f = new Form { Text = "מה לייבא מהתוכנה הישנה?", Size = new Size(480, 366), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
                 {
                     var c1 = new CheckBox { Text = "📢 פרסומות, חסויות וג'ינגלים — עם לוחות הזמנים, ומצב שבת", Checked = true, Location = new Point(20, 20), AutoSize = true };
@@ -385,6 +388,7 @@ namespace RadioStudio
                 Program.Log("import " + d.FileName + ": " + sb.ToString().Replace("\n", " | ") + " found=" + string.Join(";", r.Found));
                 if (cs) sb.Append("• שירים: בקובץ יש ").Append(r.SongsInFile.ToString("N0")).Append(" · נוספו ").Append(r.Songs.ToString("N0")).Append("\n");
                 if (ch) sb.Append("• מגיש AI: ").Append(r.HostNote.Length > 0 ? r.HostNote : "לא נמצאו הגדרות מגיש בקובץ").Append("\n");
+                if (cg && r.MetaNote.Length > 0) sb.Append("• שרת השידור: ").Append(r.MetaNote).Append("\n");
                 if (cg) sb.Append("• הגדרות כלליות: ").Append(r.General.Count > 0 ? string.Join(" · ", r.General) : "לא נמצאו").Append("\n");
                 if (ca && r.Spots > 0) { int miss; lock (st) miss = st.Spots.Count(x => !File.Exists(x.T.File)); if (miss > 0) sb.Append("\n⚠ ").Append(miss).Append(" קבצי פרסומת לא נמצאו במחשב הזה — בלשונית הפרסומות הם מסומנים \"קובץ חסר\"."); }
                 Msg(sb.ToString());
@@ -448,12 +452,26 @@ namespace RadioStudio
         }
 
         // ---------------------------------------------------------------- רקע: תגיות
+        int gainCount;
         void MetaLoop()
         {
+            try { Thread.CurrentThread.Priority = ThreadPriority.BelowNormal; } catch { }
             int i = 0, since = 0;
             while (!closing)
             {
                 Track t = null;
+                // איזון עוצמה: מודדים מראש את הפריטים הקרובים בתור (קובץ אחד בכל פעם, ברקע)
+                if (st.Settings.Normalize)
+                {
+                    Track g = null;
+                    lock (station.L) foreach (var q in station.Queue.Take(6)) if (!q.T.GainOk && !q.T.Missing) { g = q.T; break; }
+                    if (g != null)
+                    {
+                        try { g.Gain = Loudness.Analyze(g.File); } catch (Exception e) { g.Gain = 0; Program.Log("loudness " + g.File + ": " + e.Message); }
+                        g.GainOk = true; saveDirty = true; gainCount++;
+                        Thread.Sleep(150); continue;
+                    }
+                }
                 lock (station.L) foreach (var q in station.Queue) if (!q.T.Meta && !q.T.Missing) { t = q.T; break; }
                 if (t == null)
                 {
@@ -473,7 +491,7 @@ namespace RadioStudio
         // ---------------------------------------------------------------- הגדרות
         void ShowSettings()
         {
-            using (var f = new Form { Text = "הגדרות", Size = new Size(540, 560), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
+            using (var f = new Form { Text = "הגדרות", Size = new Size(540, 600), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
             {
                 var tl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(14), AutoSize = true };
                 tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55)); tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -482,6 +500,7 @@ namespace RadioStudio
                 var cf = (NumericUpDown)row("מעבר חופף בין שירים (שניות)", new NumericUpDown { Minimum = 0, Maximum = 12, DecimalPlaces = 1, Increment = 0.5m, Value = (decimal)Math.Max(0, Math.Min(12, st.Settings.CrossfadeSec)) });
                 var sg = (NumericUpDown)row("לא לחזור על אותו שיר במשך (דקות)", new NumericUpDown { Minimum = 0, Maximum = 1440, Value = Math.Max(0, Math.Min(1440, st.Settings.SongGapMin)) });
                 var ag = (NumericUpDown)row("לא לחזור על אותו אמן במשך (דקות)", new NumericUpDown { Minimum = 0, Maximum = 1440, Value = Math.Max(0, Math.Min(1440, st.Settings.ArtistGapMin)) });
+                var norm = (CheckBox)row("איזון עוצמה בין שירים", new CheckBox { Checked = st.Settings.Normalize });
                 var trim = (CheckBox)row("לדלג על שקט בסוף שיר", new CheckBox { Checked = st.Settings.TrimSilence });
                 var auto = (CheckBox)row("להתחיל לשדר מיד עם פתיחת התוכנה", new CheckBox { Checked = st.Settings.AutoStart });
                 var dev = (ComboBox)row("כרטיס קול (יציאה)", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
@@ -495,7 +514,7 @@ namespace RadioStudio
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 st.Settings.StationName = name.Text.Trim(); st.Settings.CrossfadeSec = (double)cf.Value;
                 st.Settings.SongGapMin = (int)sg.Value; st.Settings.ArtistGapMin = (int)ag.Value;
-                st.Settings.TrimSilence = trim.Checked; st.Settings.AutoStart = auto.Checked; st.Settings.Device = dev.SelectedIndex - 1;
+                st.Settings.Normalize = norm.Checked; st.Settings.TrimSilence = trim.Checked; st.Settings.AutoStart = auto.Checked; st.Settings.Device = dev.SelectedIndex - 1;
                 TimeSpan ts; st.Settings.ShabbatOn = shb.Checked;
                 if (TimeSpan.TryParse(shA.Text.Trim(), out ts)) st.Settings.ShabbatStart = shA.Text.Trim();
                 if (TimeSpan.TryParse(shB.Text.Trim(), out ts)) st.Settings.ShabbatEnd = shB.Text.Trim();
@@ -521,7 +540,7 @@ namespace RadioStudio
         bool hostTestInit;
         void SelfTestTick()
         {
-            if (!hostTestInit) { hostTestInit = true; SelfTestHost(); }
+            if (!hostTestInit) { hostTestInit = true; SelfTestHost(); if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.DelaySec = 0.2; } }
             double sec = (DateTime.UtcNow - started).TotalSeconds;
             double limit = selfTest.Length > 2 ? double.Parse(selfTest[2]) : 20;
             var cur = eng.Current;
@@ -546,6 +565,7 @@ namespace RadioStudio
                 lock (station.L) testLog.Add("QUEUE " + station.Queue.Count + ": " + string.Join(" | ", station.Queue.Select(q => q.T.Title)));
                 lock (st) foreach (var h in st.HostLog) testLog.Add("HOST " + Store.FromMs(h.At).ToString("HH:mm:ss") + " [" + h.Who + "/" + h.Src + "] " + h.Note + " :: " + h.Text);
                 testLog.Add("HOSTSTATUS " + host.Status + " duck=" + DeckSource.DuckTarget);
+                testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
                 lock (st) testLog.Add("NEWSLOG " + string.Join(" | ", st.NewsLog.Select(n => n.Enter + " -> " + n.Exit + " " + n.Sec + "s")) + " maxIntro=" + maxI.ToString("0.00") + " maxOutro=" + maxO.ToString("0.00"));
                 lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));
                 lock (st) testLog.Add("TRACKS " + st.Tracks.Count + " HISTORY " + st.History.Count + " META " + st.Tracks.Count(t => t.Meta) + " onAir=" + station.OnAir + " peak=" + eng.PeakL.ToString("0.00"));

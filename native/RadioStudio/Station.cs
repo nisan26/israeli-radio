@@ -64,7 +64,7 @@ namespace RadioStudio
         }
         void Trim() { for (int i = Queue.Count - 1; i >= 0 && Queue.Count(q => q.Spot == null) > Ahead; i--) if (Queue[i].Auto) Queue.RemoveAt(i); }
 
-        public void EnterNews() { Hold = true; CurrentKind = "news"; Eng.Stop(0.8); Fire(); }
+        public void EnterNews() { Hold = true; CurrentKind = "news"; Eng.Stop(0.8); { var h3 = ItemStarted; if (h3 != null) try { h3(null, "news"); } catch { } } Fire(); }
         public void ExitNews()
         {
             Hold = false;
@@ -104,6 +104,7 @@ namespace RadioStudio
                         }
                     }
                     if (song) songsSinceJingle++; else if (it.Kind == "jingle") songsSinceJingle = 0;
+                    { var h3 = ItemStarted; if (h3 != null) try { h3(it.T, it.Kind); } catch { } }
                     { var pv = lastSong; lastSong = song ? it.T : null; if (song) { var h2 = SongStarted; if (h2 != null) try { h2(pv, it.T); } catch (Exception e) { Program.Log("SongStarted: " + e); } } }
                     lock (L) Fill();
                     Fire(); return;
@@ -201,6 +202,7 @@ namespace RadioStudio
         }
         static bool Timed(Spot s) { return !(s.Kind == "jingle" && !string.IsNullOrEmpty(s.Pos)); }
         public Action SkipNews;
+        public event Action<Track, string> ItemStarted;  // (הפריט, הסוג) — לשליחת "מה מתנגן"
         public event Action<Track, Track> SongStarted;   // (השיר הקודם, השיר שהתחיל)
         Track lastSong;
         public bool Match(Spot s, DateTime t)

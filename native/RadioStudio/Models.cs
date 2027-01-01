@@ -8,6 +8,8 @@ namespace RadioStudio
 {
     public class Track
     {
+        public double Gain;            // תיקון עוצמה בדציבלים (איזון בין שירים)
+        public bool GainOk;
         public string Id;
         public string File;
         public string Title;
@@ -63,6 +65,7 @@ namespace RadioStudio
         public int Device = -1;
         public List<string> MusicFolders = new List<string>();
         public bool AdsPaused;
+        public bool Normalize = true;              // איזון עוצמה בין שירים
         public int JingleEvery = 0;                // ג'ינגל בין שירים כל N שירים (0 = כבוי)
         public bool ShabbatOn;
         public string ShabbatStart = "18:00", ShabbatEnd = "20:00";   // שישי → שבת
@@ -78,6 +81,7 @@ namespace RadioStudio
         public NewsSettings News = new NewsSettings();
         public List<NewsLogItem> NewsLog = new List<NewsLogItem>();
         public HostSettings Host = new HostSettings();
+        public MetaSettings Meta = new MetaSettings();
         public List<HostLogItem> HostLog = new List<HostLogItem>();
     }
 
@@ -106,6 +110,7 @@ namespace RadioStudio
                     if (s.NewsLog == null) s.NewsLog = new List<NewsLogItem>();
                     if (s.Host == null) s.Host = new HostSettings(); if (s.Host.F == null) s.Host.F = new Presenter(); if (s.Host.M == null) s.Host.M = new Presenter();
                     if (s.HostLog == null) s.HostLog = new List<HostLogItem>();
+                    if (s.Meta == null) s.Meta = new MetaSettings();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
                     foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }
                     s.Tracks.RemoveAll(t => t == null || string.IsNullOrEmpty(t.File));
