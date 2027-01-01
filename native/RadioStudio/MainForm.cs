@@ -554,7 +554,7 @@ namespace RadioStudio
         {
             if (!hostTestInit) { hostTestInit = true; SelfTestHost(); if (Environment.GetEnvironmentVariable("RADIO_HEBCAL_URL") != null) { st.Settings.ShabbatOn = true; HolyCalendar.Refresh(st, true); }
             { var pf = Environment.GetEnvironmentVariable("RADIO_TEST_PROG"); if (!string.IsNullOrEmpty(pf)) { var pp = new Prog { T = Library.FromFile(pf, null), Time = DateTime.Now.AddMinutes(-3).ToString("HH:mm"), Cut = Environment.GetEnvironmentVariable("RADIO_TEST_PROGCUT") != null }; pp.T.Title = "תוכנית בדיקה"; pp.T.Artist = ""; lock (st) st.Programs.Add(pp); } }
-            if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.DelaySec = 0.2; } }
+            if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.NpUrl = MetaPusher.TestBase + "/np"; st.Meta.NpToken = "tok123"; st.Meta.LogoFile = Environment.GetEnvironmentVariable("RADIO_TEST_LOGO") ?? ""; st.Meta.DelaySec = 0.2; } }
             double sec = (DateTime.UtcNow - started).TotalSeconds;
             double limit = selfTest.Length > 2 ? double.Parse(selfTest[2]) : 20;
             var cur = eng.Current;
@@ -581,7 +581,7 @@ namespace RadioStudio
                 testLog.Add("HOSTSTATUS " + host.Status + " duck=" + DeckSource.DuckTarget);
                 { string hn; bool hol = station.HolyNow(DateTime.Now, out hn); testLog.Add("HOLY now=" + hol + " name=" + hn + " ranges=" + st.HolyRanges.Count + " status=" + HolyCalendar.Status + " blocked=" + station.AdsBlocked(DateTime.Now) + " in3h=" + station.AdsBlocked(DateTime.Now.AddHours(3))); }
                 lock (st) foreach (var p in st.Programs) testLog.Add("PROG " + p.T.Title + " time=" + p.Time + " days=" + string.Join("", p.Days) + " date=" + p.Date + " cut=" + p.Cut + " key=" + p.LastKey + " on=" + p.On);
-                testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
+                testLog.Add("ART " + meta.ArtLast); testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
                 lock (st) testLog.Add("NEWSLOG " + string.Join(" | ", st.NewsLog.Select(n => n.Enter + " -> " + n.Exit + " " + n.Sec + "s")) + " maxIntro=" + maxI.ToString("0.00") + " maxOutro=" + maxO.ToString("0.00"));
                 lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));
                 lock (st) testLog.Add("TRACKS " + st.Tracks.Count + " HISTORY " + st.History.Count + " META " + st.Tracks.Count(t => t.Meta) + " onAir=" + station.OnAir + " peak=" + eng.PeakL.ToString("0.00"));

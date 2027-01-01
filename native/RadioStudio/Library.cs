@@ -244,7 +244,8 @@ namespace RadioStudio
                         var c = st.Meta; c.On = Bool(mt, "on"); c.Host = Str(mt, "host").Trim(); c.Port = Int(mt, "port", 8000); c.Pass = Str(mt, "pass"); c.Sid = Math.Max(1, Int(mt, "sid", 1));
                         if (Str(mt, "kind") != "") c.Kind = Str(mt, "kind"); if (Str(mt, "mount") != "") c.Mount = Str(mt, "mount"); if (Str(mt, "tpl") != "") c.Tpl = Str(mt, "tpl");
                         if (Str(mt, "newsTitle") != "") c.NewsTitle = Str(mt, "newsTitle"); c.DelaySec = Dbl(mt, "delaySec", 2); if (mt.ContainsKey("sendAds")) c.SendAds = Bool(mt, "sendAds");
-                        res.MetaNote = (c.On ? "פעיל" : "כבוי") + " · " + c.Host + ":" + c.Port + " · " + (c.Kind == "ice" ? "Icecast" : c.Kind == "sc1" ? "Shoutcast v1" : "Shoutcast v2");
+                        c.NpUrl = Str(mt, "npUrl").Trim(); c.NpToken = Str(mt, "npToken").Trim(); c.ArtBase = Str(mt, "artBase").Trim(); c.FtpUrl = Str(mt, "ftpUrl").Trim(); c.FtpUser = Str(mt, "ftpUser"); c.FtpPass = Str(mt, "ftpPass");
+                        res.MetaNote = (c.NpUrl != "" || c.FtpUrl != "" || c.ArtBase != "" ? "כולל שליחת תמונה · " : "") + (c.On ? "פעיל" : "כבוי") + " · " + c.Host + ":" + c.Port + " · " + (c.Kind == "ice" ? "Icecast" : c.Kind == "sc1" ? "Shoutcast v1" : "Shoutcast v2");
                     }
                     if (general && set != null)
                     {
