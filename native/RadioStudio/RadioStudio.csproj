@@ -3,13 +3,13 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <LangVersion>9.0</LangVersion>
+    <LangVersion>12.0</LangVersion>
     <AssemblyName>RadioStudio</AssemblyName>
     <RootNamespace>RadioStudio</RootNamespace>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.2.3</Version>
+    <Version>2.3.0</Version>
     <Product>Radio Studio</Product>
     <DebugType>none</DebugType>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -17,6 +17,7 @@
     <NoWarn>CS0649;CS0169</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />

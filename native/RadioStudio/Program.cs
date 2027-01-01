@@ -8,7 +8,7 @@ namespace RadioStudio
 {
     static class Program
     {
-        public const string Version = "2.2.3";
+        public const string Version = "2.3.0";
         public static string BaseDir;
         public static bool IsWindows = Environment.OSVersion.Platform == PlatformID.Win32NT;
 
@@ -40,15 +40,24 @@ namespace RadioStudio
             }
         }
 
+        static readonly System.Collections.Generic.Dictionary<string, Assembly> loaded = new System.Collections.Generic.Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>טוען ספריות מתוך ה-exe. כל ספרייה נטענת פעם אחת בלבד — טעינה כפולה יוצרת שני עותקים של אותו טיפוס.</summary>
         static Assembly Resolve(object sender, ResolveEventArgs a)
         {
-            string name = new AssemblyName(a.Name).Name + ".dll";
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+            string simple = new AssemblyName(a.Name).Name;
+            lock (loaded)
             {
-                if (s == null) return null;
-                var b = new byte[s.Length];
-                int off = 0; while (off < b.Length) { int n = s.Read(b, off, b.Length - off); if (n <= 0) break; off += n; }
-                return Assembly.Load(b);
+                Assembly hit;
+                if (loaded.TryGetValue(simple, out hit)) return hit;
+                foreach (var x in AppDomain.CurrentDomain.GetAssemblies())
+                    if (string.Equals(x.GetName().Name, simple, StringComparison.OrdinalIgnoreCase)) { loaded[simple] = x; return x; }
+                using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(simple + ".dll"))
+                {
+                    if (s == null) return null;
+                    var b = new byte[s.Length];
+                    int off = 0; while (off < b.Length) { int n = s.Read(b, off, b.Length - off); if (n <= 0) break; off += n; }
+                    var asm = Assembly.Load(b); loaded[simple] = asm; return asm;
+                }
             }
         }
 

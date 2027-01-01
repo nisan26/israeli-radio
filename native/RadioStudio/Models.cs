@@ -77,6 +77,8 @@ namespace RadioStudio
         public List<HistoryItem> SpotLog = new List<HistoryItem>();
         public NewsSettings News = new NewsSettings();
         public List<NewsLogItem> NewsLog = new List<NewsLogItem>();
+        public HostSettings Host = new HostSettings();
+        public List<HostLogItem> HostLog = new List<HostLogItem>();
     }
 
     public static class Store
@@ -102,6 +104,8 @@ namespace RadioStudio
                     if (s.News == null) s.News = new NewsSettings();
                     if (s.News.Hours == null) s.News.Hours = new List<int>(); if (s.News.Days == null) s.News.Days = new List<int>();
                     if (s.NewsLog == null) s.NewsLog = new List<NewsLogItem>();
+                    if (s.Host == null) s.Host = new HostSettings(); if (s.Host.F == null) s.Host.F = new Presenter(); if (s.Host.M == null) s.Host.M = new Presenter();
+                    if (s.HostLog == null) s.HostLog = new List<HostLogItem>();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
                     foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }
                     s.Tracks.RemoveAll(t => t == null || string.IsNullOrEmpty(t.File));

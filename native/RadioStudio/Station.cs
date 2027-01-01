@@ -104,6 +104,7 @@ namespace RadioStudio
                         }
                     }
                     if (song) songsSinceJingle++; else if (it.Kind == "jingle") songsSinceJingle = 0;
+                    { var pv = lastSong; lastSong = song ? it.T : null; if (song) { var h2 = SongStarted; if (h2 != null) try { h2(pv, it.T); } catch (Exception e) { Program.Log("SongStarted: " + e); } } }
                     lock (L) Fill();
                     Fire(); return;
                 }
@@ -200,6 +201,8 @@ namespace RadioStudio
         }
         static bool Timed(Spot s) { return !(s.Kind == "jingle" && !string.IsNullOrEmpty(s.Pos)); }
         public Action SkipNews;
+        public event Action<Track, Track> SongStarted;   // (השיר הקודם, השיר שהתחיל)
+        Track lastSong;
         public bool Match(Spot s, DateTime t)
         {
             if (!Timed(s) || !Eligible(s, t)) return false;

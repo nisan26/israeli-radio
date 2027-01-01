@@ -139,7 +139,7 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); }
+        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); public string HostNote = ""; }
 
         static string OldPath(string f, string baseDir)
         {
@@ -164,7 +164,17 @@ namespace RadioStudio
         /// <summary>ייבוא מהתוכנה הישנה — בוחרים מה לקחת: שירים · פרסומות וג'ינגלים · הגדרות חדשות ושבת.</summary>
         public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, out string error) { return ImportOld(st, jsonFile, songs, spots, news, false, out error); }
 
-        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, bool general, out string error)
+        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, bool general, out string error) { return ImportOld(st, jsonFile, songs, spots, news, general, false, out error); }
+
+        static double Dbl(Dictionary<string, object> d, string k, double def) { object v; if (d != null && d.TryGetValue(k, out v) && v != null) { try { return Convert.ToDouble(v); } catch { } } return def; }
+        static void Pres(Dictionary<string, object> d, Presenter p)
+        {
+            if (d == null) return;
+            if (d.ContainsKey("on")) p.On = Bool(d, "on"); if (Str(d, "name") != "") p.Name = Str(d, "name"); if (Str(d, "voice") != "") p.Voice = Str(d, "voice").Trim();
+            p.Stability = Dbl(d, "stability", p.Stability); p.Similarity = Dbl(d, "similarity", p.Similarity); p.Style = Dbl(d, "style", p.Style); p.Speed = Dbl(d, "speed", p.Speed);
+        }
+
+        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, bool general, bool host, out string error)
         {
             error = null; var res = new ImportResult();
             string baseDir = Path.GetDirectoryName(Path.GetFullPath(jsonFile));
@@ -236,6 +246,28 @@ namespace RadioStudio
                             res.Shabbat = true;
                         }
                         var ap = Obj(set, "adPause"); if (ap != null) st.Settings.AdsPaused = Bool(ap, "on");
+                    }
+                    var ho = Obj(root, "host");
+                    if (host && ho != null)
+                    {
+                        var c = st.Host; var pres = Obj(ho, "pres"); var llm = Obj(ho, "llm"); var prof = Obj(ho, "profile");
+                        c.On = Bool(ho, "on");
+                        if (Str(ho, "apiKey").Trim() != "") c.ElKey = Str(ho, "apiKey").Trim();
+                        if (Str(ho, "model") != "") c.ElModel = Str(ho, "model");
+                        Pres(Obj(pres, "f"), c.F); Pres(Obj(pres, "m"), c.M);
+                        c.FemalePct = Math.Max(0, Math.Min(100, Int(ho, "femalePct", c.FemalePct)));
+                        c.EverySongs = Math.Max(1, Math.Min(30, Int(ho, "minSongs", c.EverySongs)));
+                        c.MaxPerHour = Math.Max(1, Math.Min(60, Int(ho, "maxPerHour", c.MaxPerHour)));
+                        c.DuckPct = Math.Max(0, Math.Min(100, Int(ho, "talkDuck", c.DuckPct)));
+                        c.TalkDelay = Math.Max(0, Math.Min(10, Dbl(ho, "talkDelay", c.TalkDelay))); c.BoostDb = Math.Max(-6, Math.Min(9, Dbl(ho, "boostDb", c.BoostDb)));
+                        TimeSpan ts; if (TimeSpan.TryParse(Str(ho, "activeFrom"), out ts)) c.ActiveFrom = Str(ho, "activeFrom"); if (TimeSpan.TryParse(Str(ho, "activeTo"), out ts)) c.ActiveTo = Str(ho, "activeTo");
+                        if (llm != null)
+                        {
+                            c.LlmOn = Bool(llm, "on"); if (Str(llm, "apiKey").Trim() != "") c.LlmKey = Str(llm, "apiKey").Trim();
+                            if (Str(llm, "model") != "") c.LlmModel = Str(llm, "model"); if (Str(llm, "effort") != "") c.Effort = Str(llm, "effort"); if (Str(llm, "style").Trim() != "") c.Style = Str(llm, "style").Trim();
+                        }
+                        if (prof != null && Str(prof, "freq").Trim() != "") c.Freq = Str(prof, "freq").Trim();
+                        res.HostNote = (c.On ? "פעיל" : "כבוי") + " · מפתח ElevenLabs: " + (c.ElKey != "" ? "יש" : "אין") + " · " + c.F.Name + " ו" + c.M.Name + " · Claude: " + (c.LlmOn ? "פעיל" : "כבוי") + ", מפתח: " + (c.LlmKey != "" ? "יש" : "אין") + " · כל " + c.EverySongs + " שירים";
                     }
                     if (news)
                     {

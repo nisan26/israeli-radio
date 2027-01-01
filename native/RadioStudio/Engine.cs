@@ -14,6 +14,8 @@ namespace RadioStudio
         readonly object readLock;
         readonly int ch, rate;
         float gain = 1f, target = 1f, step;
+        float duck = 1f;
+        public static volatile float DuckTarget = 1f;      // המגיש מדבר → המוזיקה יורדת
         long samples;
         public volatile bool Ended;
         public volatile float Peak;
@@ -44,17 +46,20 @@ namespace RadioStudio
             float g, t, st;
             lock (this) { g = gain; t = target; st = step; }
             float pk = 0;
+            float dk = duck, dt = DuckTarget, ds = 1f / (rate * 0.35f);
             for (int i = 0; i < n; i += ch)
             {
+                if (dk != dt) { if (dk < dt) { dk += ds; if (dk > dt) dk = dt; } else { dk -= ds; if (dk < dt) dk = dt; } }
                 if (g != t) { if (g < t) { g += st; if (g > t) g = t; } else { g -= st; if (g < t) g = t; } }
                 for (int c = 0; c < ch && i + c < n; c++)
                 {
                     float v = buffer[offset + i + c];
                     float a = v < 0 ? -v : v; if (a > pk) pk = a;
-                    buffer[offset + i + c] = v * g;
+                    buffer[offset + i + c] = v * g * dk;
                 }
             }
             lock (this) { if (target == t) gain = g; }
+            duck = dk;
             Peak = pk;
             if (pk < 0.0056f) SilentSec += n / (double)(rate * ch); else SilentSec = 0;   // מתחת ל- ‎-45dB
             Interlocked.Add(ref samples, n);
@@ -168,6 +173,36 @@ namespace RadioStudio
         }
 
         public float Volume { get { return master == null ? 1 : master.Volume; } set { if (master != null) master.Volume = Math.Max(0, Math.Min(1.5f, value)); } }
+
+        class OverlaySource : ISampleProvider
+        {
+            readonly ISampleProvider src; readonly float gain; readonly Action done; bool ended;
+            public OverlaySource(ISampleProvider s, float g, Action onEnd) { src = s; gain = g; done = onEnd; }
+            public WaveFormat WaveFormat { get { return src.WaveFormat; } }
+            public int Read(float[] b, int o, int c)
+            {
+                int n = 0; try { n = src.Read(b, o, c); } catch { }
+                for (int i = 0; i < n; i++) { float v = b[o + i] * gain; b[o + i] = v > 1 ? 1 : v < -1 ? -1 : v; }
+                if (n < c && !ended) { ended = true; try { done(); } catch { } }
+                return n;
+            }
+        }
+        int overlays;
+        /// <summary>קריינות מעל המוזיקה: המוזיקה יורדת ל-duckTo, הקטע מתנגן, והמוזיקה חוזרת. מחזיר את אורך הקטע (0 = נכשל).</summary>
+        public double PlayOverlay(string file, float gain, float duckTo, out string error)
+        {
+            error = null;
+            try
+            {
+                var r = OpenReader(file); double dur = r.TotalTime.TotalSeconds;
+                var sp = To44Stereo(r);
+                var ov = new OverlaySource(sp, gain, () => { if (Interlocked.Decrement(ref overlays) <= 0) { overlays = 0; DeckSource.DuckTarget = 1f; } ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(500); try { r.Dispose(); } catch { } }); });
+                Interlocked.Increment(ref overlays); DeckSource.DuckTarget = duckTo;
+                lock (sync) mixer.AddMixerInput(ov);
+                return dur > 0 ? dur : 0.1;
+            }
+            catch (Exception e) { error = e.Message; return 0; }
+        }
 
         /// <summary>מקור חי (סטרים החדשות) — נכנס למיקסר לצד הדקים.</summary>
         public void AddLive(ISampleProvider p) { lock (sync) mixer.AddMixerInput(p); if (Paused) Resume(); }
