@@ -650,6 +650,16 @@ h2.pagetitle{font-size:23px}
 .uitabs button:hover{border-color:var(--accent);color:var(--accent)}
 .uitabs button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--onfill);box-shadow:0 3px 10px rgba(61,139,255,.28)}
 .uitab-off{display:none!important}
+/* ⚡ VER 1105 — מצב קל: בלי צללים, הנפשות ומעברים — פחות עבודה לכרטיס המסך */
+body.lite *,body.lite *::before,body.lite *::after{transition:none!important;animation:none!important;box-shadow:none!important;backdrop-filter:none!important;text-shadow:none!important}
+body.lite .card,body.lite .bigstep,body.lite #nowplaying{border:1px solid var(--line)}
+body.lite #nowplaying:before{display:none}
+body.lite #dropoverlay{background:rgba(6,10,18,.94)}
+#lib-wrap,#pl-wrap,#queue-list{contain:content}
+#extdrop{position:fixed;inset:10px;z-index:79;display:none;align-items:center;justify-content:center;border:3px dashed var(--accent);border-radius:18px;background:rgba(47,107,255,.10);pointer-events:none}
+#extdrop.show{display:flex}
+#extdrop div{background:var(--panel);border:1.5px solid var(--accent);border-radius:14px;padding:18px 28px;font-size:19px;font-weight:800;color:var(--accent);text-align:center}
+#extdrop small{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-top:4px}
 /* VER 1103 — פרסומות + חדשות AI */
 .sptabs{gap:6px;margin-bottom:12px}
 .sptabs .btn.small{padding:9px 16px;border-radius:999px;background:var(--panel);border:1.5px solid var(--line);font-size:14.5px;font-weight:700;color:var(--muted)}
@@ -1331,6 +1341,8 @@ h2.pagetitle{font-size:23px}
       <div class="card">
         <h3>⚙️ הגדרות</h3>
         <div class="setrow"><div class="lbl">שם התחנה</div><input type="text" id="set-name" style="width:260px"></div>
+        <div class="setrow"><div class="lbl">⚡ מצב קל (מהיר)<small>בלי צללים, הנפשות ומעברים, ומדי-עוצמה בקצב נמוך — התוכנה מגיבה מהר יותר, במיוחד במחשב ישן</small></div>
+          <label class="switch"><input type="checkbox" id="set-lite" onchange="liteSet(this.checked)"><span class="sl"></span></label></div>
         <div class="setrow"><div class="lbl">🚀 הפעלה אוטומטית עם הדלקת המחשב<small>התוכנה תיפתח לבד בכל פעם שהמחשב נדלק (רישום ב-Windows Startup)</small></div>
           <label class="switch"><input type="checkbox" id="set-winstartup"><span class="sl"></span></label></div>
         <div class="setrow"><div class="lbl">▶ התחל לנגן מיד עם פתיחת התוכנה<small>ברגע שהתוכנה נפתחת — השידור מתחיל אוטומטית, בלי ללחוץ על "התחל שידור"</small></div>
@@ -1388,6 +1400,7 @@ h2.pagetitle{font-size:23px}
   </main>
 </div>
 
+<div id="extdrop"><div>🎵 שחרר כאן<small>השיר ייכנס לרשימת ההשמעה — הבא בתור</small></div></div>
 <div id="dropoverlay">
   <div id="drophead">לאן להכניס את הקובץ?<small>שחרר על אחת המשבצות · Esc לביטול</small></div>
   <div id="dropgrid">
@@ -2101,9 +2114,25 @@ window.addEventListener('dragstart',e=>{
   const ok=e.target&&e.target.closest&&e.target.closest('[data-dragok]');
   if(!ok)e.preventDefault();                       // תמונות, קישורים, טקסט, שורות אחרות — לא נגררים
 },true);
+/* 🖐 VER 1105: קבצים שנגררים מבחוץ (סייר הקבצים, שולחן העבודה) — אפשר לשחרר בכל מקום בחלון.
+   שחרור על רשימת ההשמעה מכניס בדיוק לשורה שעליה שוחרר; בכל מקום אחר — "הבא בתור". */
+function extFiles(e){try{const ty=[...(e.dataTransfer&&e.dataTransfer.types||[])];return ty.includes('Files')&&!ty.includes('application/x-radio-track')&&!ty.includes('application/x-radio-pi');}catch(_){return false;}}
+function extHint(on){const x=document.getElementById('extdrop');if(x)x.classList.toggle('show',!!on);}
+let _extT=0;
 window.addEventListener('dragover',e=>{e.preventDefault();
+  if(extFiles(e)){try{e.dataTransfer.dropEffect='copy';}catch(_){}
+    extHint(!plDropZone(e));clearTimeout(_extT);_extT=setTimeout(()=>extHint(false),400);return;}
   if(!plDropZone(e)&&e.dataTransfer)try{e.dataTransfer.dropEffect='none';}catch(_){}});
-window.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#dropoverlay').classList.remove('show');});
+window.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#dropoverlay').classList.remove('show');extHint(false);
+  if(extFiles(e)&&e.dataTransfer.files&&e.dataTransfer.files.length){
+    try{const nb=document.querySelector('.navbtn[data-sec="live"]');if(nb&&!nb.classList.contains('active'))nb.click();}catch(_){}
+    dropFiles(e.dataTransfer.files);}
+});
+function liteSet(on){window._lite=!!on;document.body.classList.toggle('lite',!!on);
+  try{if(S&&S.settings&&S.settings.lite!==!!on){S.settings.lite=!!on;save();}}catch(e){}
+  try{localStorage.setItem('lite',on?'1':'0');}catch(e){}
+  const c=document.getElementById('set-lite');if(c)c.checked=!!on;}
+try{liteSet(localStorage.getItem('lite')!=='0');}catch(e){try{liteSet(true);}catch(_){}}
 // ⎋ מילוט — שכבה שנתקעה פתוחה (גרירה שיצאה מהחלון) לא תחסום את המסך
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){dragDepth=0;const o=$('#dropoverlay');if(o)o.classList.remove('show');}});
@@ -2190,6 +2219,7 @@ $$('.navbtn').forEach(b=>b.onclick=()=>{
   $$('.section').forEach(x=>x.classList.remove('active'));$('#sec-'+b.dataset.sec).classList.add('active');
   if(b.dataset.sec==='hours')renderHours();
   if(b.dataset.sec==='music'&&_musicDirty)renderMusic();
+  if(b.dataset.sec==='live'){try{renderQueue();renderLiveInfo();}catch(e){}}
   if(b.dataset.sec==='programs'&&typeof renderPrograms==='function'){renderPgDays();renderPrograms();if(typeof pgBindUI==='function')pgBindUI();}
   if(b.dataset.sec==='ads'&&typeof spRenderAll==='function')spRenderAll();
   if(b.dataset.sec==='gdrive'&&typeof gdBindUI==='function'){gdBindUI();gdRender();}
@@ -2702,6 +2732,7 @@ $('#btn-log-csv').onclick=async()=>{
 /* ================= הגדרות ================= */
 function bindSettings(){
   const s=S.settings;
+  try{liteSet(s.lite!==false);}catch(e){}
   $('#set-name').value=s.stationName;$('#set-fade').value=String(s.fadeSec);const dj=$('#set-djmix');if(dj)dj.checked=s.djMix!==false;
   $('#set-duck').value=String(s.duckPct);
   $('#set-songgap').value=String(s.songGapMin??60);$('#set-artistgap').value=String(s.artistGapMin??60);
@@ -4498,7 +4529,7 @@ function renderQueue(){
   try{const lw=$('#lib-wrap');if(lw&&(!lw._lastAir||lw._lastAir!==(current&&current.track&&current.track.id)||lw._lastQ!==pending.length)){lw._lastAir=current&&current.track&&current.track.id;lw._lastQ=pending.length;renderLibrarySoon();}}catch(e){}
 }
 /* 📚 VER 1075: ספרייה — כל מה שיש במחשב, עם חיפוש, סינון לפי סוג ופלייליסט, ומיון */
-let _libSort={k:'name',dir:1},_libLimit=400,_libT=0;
+let _libSort={k:'name',dir:1},_libLimit=150,_libT=0;
 function renderLibrarySoon(){clearTimeout(_libT);_libT=setTimeout(()=>{try{renderLibrary();}catch(e){console.warn('lib',e);}},120);}
 function renderLibrary(){
   const wrap=$('#lib-wrap');if(!wrap||!S)return;
@@ -4534,7 +4565,7 @@ function renderLibrary(){
     wrap.addEventListener('dragend',e=>{const tr=e.target.closest&&e.target.closest('tr');if(tr)tr.classList.remove('dragging');plDragClear();});
     wrap.addEventListener('click',e=>{
       const th=e.target.closest('th[data-k]');if(th){const k=th.dataset.k;_libSort=_libSort.k===k?{k,dir:-_libSort.dir}:{k,dir:(k==='plays'||k==='dur')?-1:1};renderLibrary();return;}
-      if(e.target.id==='lib-more'){_libLimit+=400;renderLibrary();return;}
+      if(e.target.id==='lib-more'){_libLimit+=300;renderLibrary();return;}
       const b=e.target.closest('button[data-a]');if(!b)return;const tr=b.closest('tr[data-id]');if(!tr)return;const id=tr.dataset.id;
       if(b.dataset.a==='prev')previewTrack(id,b);else qInsert(id,b.dataset.a==='now');
       setTimeout(renderLibrarySoon,200);
@@ -4542,14 +4573,15 @@ function renderLibrary(){
     wrap.addEventListener('dblclick',e=>{const tr=e.target.closest('tr[data-id]');if(!tr||e.target.closest('button'))return;qInsert(tr.dataset.id,false);setTimeout(renderLibrarySoon,200);});
   }
 }
-{const lq=$('#lib-q');if(lq)lq.addEventListener('input',()=>{_libLimit=400;renderLibrarySoon();});
- const lk=$('#lib-kind');if(lk)lk.addEventListener('change',()=>{_libLimit=400;renderLibrary();});
- const lp=$('#lib-pl');if(lp)lp.addEventListener('change',()=>{_libLimit=400;renderLibrary();});
+{const lq=$('#lib-q');if(lq)lq.addEventListener('input',()=>{_libLimit=150;renderLibrarySoon();});
+ const lk=$('#lib-kind');if(lk)lk.addEventListener('change',()=>{_libLimit=150;renderLibrary();});
+ const lp=$('#lib-pl');if(lp)lp.addEventListener('change',()=>{_libLimit=150;renderLibrary();});
  const hk=$('#hist-kind');if(hk)hk.addEventListener('change',()=>renderAirHistory(true));}
 /* 🕘 VER 1075: שודר — כל מה שעלה לאוויר (מהיומן), החדש למעלה */
 let _histSig='';
 function renderAirHistory(force){
   const wrap=$('#hist-wrap');if(!wrap||!S||!Array.isArray(S.log))return;
+  if(!force&&wrap.offsetParent===null)return;   // ⚡ VER 1105: הלוח מוסתר — לא מציירים
   const kind=($('#hist-kind')||{}).value||'all';
   const AIR={song:1,ad:1,sponsor:1,jingle:1,program:1,sig:1};
   let rows=S.log.filter(e=>AIR[e.type]||(e.type==='news'&&/^📰 (מבזק חי|החדשות עלו|הפתיח זוהה)/.test(e.name||'')));
@@ -4939,7 +4971,7 @@ function vuLoop(ts){
   requestAnimationFrame(vuLoop);
   /* ⚡ VER 1104: המדים צוירו 60 פעם בשנייה תמיד — גם כשמסך השידור סגור או שאין שידור.
      עכשיו ~25 פעם בשנייה, ורק כשמסך השידור פתוח. */
-  if(ts-_vuAt<38)return;_vuAt=ts;
+  if(ts-_vuAt<(window._lite?80:38))return;_vuAt=ts;
   if(document.hidden)return;
   _vuLive=_vuLive||document.getElementById('sec-live');
   if(_vuLive&&!_vuLive.classList.contains('active'))return;
@@ -5306,7 +5338,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1104', APP_BUILD='2027-01-01';
+const APP_VER='VER 1105', APP_BUILD='2027-01-01';
 async function init(){
   Neutralino.init();
   try{
@@ -5433,7 +5465,7 @@ async function init(){
   snApplyPlayMode();try{eqBtnState();}catch(e){}   // 🎛 VER 1069
   renderAll();setIdleUI();
   tickClock();setInterval(()=>{tickClock();schedulerTick();gdTick();renderProgress();rbTick();},1000);
-  setInterval(()=>{renderQueue();renderLiveInfo();},5000);
+  setInterval(()=>{if(document.hidden||!$('#sec-live').classList.contains('active'))return;renderQueue();renderLiveInfo();},5000);   // ⚡ VER 1105: רק כשמסך השידור פתוח
   setInterval(renderAdLists,30000); // רענון חי של "פעיל / לא פעיל כעת" בתזמונים
   // 🕯️ זמני שבת אמיתיים מהרשת — משיכה בהפעלה ורענון כל 3 שעות (מתעדכן אוטומטית לשבת הקרובה)
   const _shbOn=()=>S.settings.shabbat&&S.settings.shabbat.on&&S.settings.shabbat.online!==false;
