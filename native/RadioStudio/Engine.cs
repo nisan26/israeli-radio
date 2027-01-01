@@ -16,6 +16,7 @@ namespace RadioStudio
         float gain = 1f, target = 1f, step;
         float duck = 1f;
         public float Norm = 1f;                            // איזון עוצמה של הקובץ הזה
+        public static volatile float TalkDuck = 1f;        // מצב דיבור של השדרן
         public static volatile float DuckTarget = 1f;      // המגיש מדבר → המוזיקה יורדת
         long samples;
         public volatile bool Ended;
@@ -47,7 +48,7 @@ namespace RadioStudio
             float g, t, st;
             lock (this) { g = gain; t = target; st = step; }
             float pk = 0;
-            float dk = duck, dt = DuckTarget, ds = 1f / (rate * 0.35f), nm = Norm;
+            float dk = duck, dt = Math.Min(DuckTarget, TalkDuck), ds = 1f / (rate * 0.35f), nm = Norm;
             for (int i = 0; i < n; i += ch)
             {
                 if (dk != dt) { if (dk < dt) { dk += ds; if (dk > dt) dk = dt; } else { dk -= ds; if (dk < dt) dk = dt; } }
@@ -110,13 +111,15 @@ namespace RadioStudio
 
         /// <summary>נקרא מחוט-הטיימר כשהשיר הנוכחי מתקרב לסופו — כאן מתחילים את הבא.</summary>
         public event Action<Track> NeedNext;
+        public EqProvider Eq;
         public event Action Idle;
 
         public void Init(int deviceNumber)
         {
             device = deviceNumber;
             mixer = new MixingSampleProvider(WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2)) { ReadFully = true };
-            master = new VolumeSampleProvider(mixer);
+            Eq = new EqProvider(mixer);
+            master = new VolumeSampleProvider(Eq);
             meter = new MeteringSampleProvider(master, Rate / 25);
             meter.StreamVolume += (s, e) => { PeakL = e.MaxSampleValues[0]; PeakR = e.MaxSampleValues.Length > 1 ? e.MaxSampleValues[1] : e.MaxSampleValues[0]; };
             if (TestMode) StartPump(); else OpenOutput();
@@ -360,6 +363,46 @@ namespace RadioStudio
             pumpRun = false;
             try { if (output != null) { output.Stop(); output.Dispose(); } } catch { }
             lock (sync) { if (cur != null) cur.Close(); foreach (var d in old) d.Close(); old.Clear(); cur = null; }
+        }
+    }
+
+    /// <summary>אקולייזר 10 פסים על היציאה הראשית.</summary>
+    class EqProvider : ISampleProvider
+    {
+        public static readonly int[] Freqs = { 32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
+        readonly ISampleProvider src; NAudio.Dsp.BiQuadFilter[,] f; volatile bool on; readonly object lk = new object();
+        public EqProvider(ISampleProvider s) { src = s; }
+        public WaveFormat WaveFormat { get { return src.WaveFormat; } }
+        public void Set(bool enabled, IList<double> gains)
+        {
+            lock (lk)
+            {
+                int ch = WaveFormat.Channels; var nf = new NAudio.Dsp.BiQuadFilter[ch, Freqs.Length]; bool any = false;
+                for (int c = 0; c < ch; c++) for (int b = 0; b < Freqs.Length; b++)
+                {
+                    float g = gains != null && b < gains.Count ? (float)Math.Max(-12, Math.Min(12, gains[b])) : 0f; if (g != 0) any = true;
+                    float fr = Math.Min(Freqs[b], WaveFormat.SampleRate * 0.45f);
+                    nf[c, b] = b == 0 ? NAudio.Dsp.BiQuadFilter.LowShelf(WaveFormat.SampleRate, fr, 1f, g) : b == Freqs.Length - 1 ? NAudio.Dsp.BiQuadFilter.HighShelf(WaveFormat.SampleRate, fr, 1f, g) : NAudio.Dsp.BiQuadFilter.PeakingEQ(WaveFormat.SampleRate, fr, 1.1f, g);
+                }
+                f = nf; on = enabled && any;
+            }
+        }
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int n = src.Read(buffer, offset, count);
+            if (!on) return n;
+            lock (lk)
+            {
+                int ch = WaveFormat.Channels, nb = Freqs.Length;
+                for (int i = 0; i < n; i++)
+                {
+                    int c = i % ch; float v = buffer[offset + i];
+                    for (int b = 0; b < nb; b++) v = f[c, b].Transform(v);
+                    if (v > 0.98f) v = 0.98f; else if (v < -0.98f) v = -0.98f;
+                    buffer[offset + i] = v;
+                }
+            }
+            return n;
         }
     }
 }

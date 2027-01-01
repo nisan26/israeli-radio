@@ -143,11 +143,25 @@ namespace RadioStudio
             }
         }
 
+        Track seqLast;
+        public string HourPlaylist(DateTime t) { var sc = St.Settings.Schedule; return sc != null && t.Hour < sc.Count && sc[t.Hour] != null ? sc[t.Hour] : ""; }
+
         Track Pick()
         {
             List<Track> pool;
             lock (St) pool = St.Tracks.Where(t => !t.Missing).ToList();
             if (pool.Count == 0) return null;
+            // 🕐 לוח שעות: בשעה הזו מנגנים רק מהפלייליסט שנבחר (אם יש בו שירים)
+            string pl = HourPlaylist(DateTime.Now);
+            if (pl != "") { var sub = pool.Where(t => string.Equals(t.Folder ?? "", pl, StringComparison.OrdinalIgnoreCase)).ToList(); if (sub.Count > 0) pool = sub; }
+            if (!St.Settings.Shuffle)
+            {
+                // לפי סדר: השיר שאחרי האחרון שנכנס לרשימה
+                var ord = pool.OrderBy(t => t.Folder ?? "", StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.File, StringComparer.CurrentCultureIgnoreCase).ToList();
+                var lastQ = Queue.LastOrDefault(q => q.Spot == null); var last = lastQ != null ? lastQ.T : (Eng.Current ?? seqLast);
+                int ix = last == null ? -1 : ord.FindIndex(t => string.Equals(t.File, last.File, StringComparison.OrdinalIgnoreCase));
+                seqLast = ord[(ix + 1) % ord.Count]; return seqLast;
+            }
             long now = Store.NowMs();
             var songs = new HashSet<string>(); var arts = new HashSet<string>(); var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             // גם מה שכבר ברשימה וגם מה שבאוויר נחשבים "נוגנו לאחרונה"

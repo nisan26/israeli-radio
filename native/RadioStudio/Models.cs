@@ -73,6 +73,10 @@ namespace RadioStudio
         public int Volume = 90;
         public bool TrimSilence = true;
         public bool AutoStart = false;
+        public bool Shuffle = true;                // אקראי; כבוי = לפי סדר
+        public List<string> Schedule = new List<string>();   // לוח שעות: פלייליסט (תיקייה) לכל שעה, "" = כל המוזיקה
+        public int TalkDuckPct = 20;               // מצב דיבור: עוצמת המוזיקה
+        public bool EqOn; public List<double> Eq = new List<double>();   // אקולייזר: 10 פסים בדציבלים
         public int Device = -1;
         public List<string> MusicFolders = new List<string>();
         public bool AdsPaused;

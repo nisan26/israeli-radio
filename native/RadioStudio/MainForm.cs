@@ -57,7 +57,7 @@ namespace RadioStudio
             station.Note += s => { try { BeginInvoke((Action)(() => status.Text = s)); } catch { } };
             ui.Tick += (s, e) => UiTick(); ui.Start();
             searchT.Tick += (s, e) => { searchT.Stop(); RefreshLib(); };
-            saveT.Tick += (s, e) => { if (saveDirty) { saveDirty = false; ThreadPool.QueueUserWorkItem(_ => Store.Save(st)); } };
+            saveT.Tick += (s, e) => { if (saveDirty && !noSaveOnClose) { saveDirty = false; ThreadPool.QueueUserWorkItem(_ => Store.Save(st)); } };
             saveT.Start();
             Shown += (s, e) => AfterShown();
             FormClosing += OnClosing;
@@ -111,6 +111,7 @@ namespace RadioStudio
             volLbl = new Label { AutoSize = true, Margin = new Padding(4, 16, 4, 0), Text = "עוצמה 90%" };
             vol.ValueChanged += (s, e) => { eng.Volume = vol.Value / 100f; st.Settings.Volume = vol.Value; volLbl.Text = "עוצמה " + vol.Value + "%"; saveDirty = true; };
             bar.Controls.AddRange(new Control[] { bPlay, bNext, bPause, vol, volLbl });
+            BuildExtras(bar, mFile, mSet);
 
             var split = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 6, BackColor = BackColor };
             // רשימת השמעה
@@ -156,6 +157,7 @@ namespace RadioStudio
             lm.Items.Add("נגן עכשיו", null, (s, e) => { var l = LibSel(); if (l.Count > 0) station.PlayNow(l[0]); });
             lm.Items.Add(new ToolStripSeparator());
             lm.Items.Add("פתח את מיקום הקובץ", null, (s, e) => { var l = LibSel(); if (l.Count > 0) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + l[0].File + "\""); } catch { } });
+            lm.Items.Add("🗑 מחק את הקובץ מהדיסק (לסל המיחזור)", null, (s, e) => DeleteFiles(LibSel().Select(t => t.File).ToArray()));
             lm.Items.Add("הסר מהספרייה (הקובץ נשאר בדיסק)", null, (s, e) => { var l = LibSel(); if (l.Count == 0) return; lock (st) foreach (var t in l) st.Tracks.Remove(t); saveDirty = true; RefreshLib(); });
             lvLib.ContextMenuStrip = lm;
             tpLib.Controls.Add(lvLib); tpLib.Controls.Add(top);
@@ -168,6 +170,7 @@ namespace RadioStudio
                 if (h != null && h.Kind != null) e.Item.ForeColor = Color.FromArgb(190, 100, 0);
             };
             tpHist.Controls.Add(lvHist);
+            { var hm = new ContextMenuStrip { RightToLeft = RightToLeft.Yes }; hm.Items.Add("🗑 מחק את הקובץ מהדיסק (לסל המיחזור)", null, (s, e) => { if (lvHist.SelectedIndices.Count == 0) return; int i = lvHist.SelectedIndices[0]; if (i < histView.Count && histView[i].File != null) DeleteFiles(new[] { histView[i].File }); }); lvHist.ContextMenuStrip = hm; }
             var tpSpots = BuildSpotsTab();
             var tpNews = BuildNewsTab(); var tpHost = BuildHostTab(); var tpProg = BuildProgTab(); var tpHits = BuildHitsTab();
             HolyCalendar.Refresh(st, false, () => { saveDirty = true; });
@@ -204,6 +207,7 @@ namespace RadioStudio
         void ApplySettings()
         {
             eng.CrossfadeSec = Math.Max(0, Math.Min(12, st.Settings.CrossfadeSec));
+            if (eng.Eq != null) eng.Eq.Set(st.Settings.EqOn, st.Settings.Eq);
             eng.TrimSilence = st.Settings.TrimSilence; eng.Normalize = st.Settings.Normalize;
             now.Station = st.Settings.StationName ?? "";
             vol.Value = Math.Max(0, Math.Min(100, st.Settings.Volume));
@@ -556,7 +560,7 @@ namespace RadioStudio
             }
             closing = true; ui.Stop(); saveT.Stop();
             station.OnAir = false; if (news != null) { news.ExitNow(); news.Lis.Stop(); } eng.Stop(0.2); Thread.Sleep(Program.IsWindows ? 260 : 0);
-            Store.Save(st); eng.Dispose();
+            if (!noSaveOnClose) Store.Save(st); eng.Dispose();
         }
 
         // ---------------------------------------------------------------- בדיקה עצמית (לפיתוח)
@@ -566,6 +570,7 @@ namespace RadioStudio
         void SelfTestTick()
         {
             if (!hostTestInit) { hostTestInit = true; SelfTestHost(); if (Environment.GetEnvironmentVariable("RADIO_HEBCAL_URL") != null) { st.Settings.ShabbatOn = true; HolyCalendar.Refresh(st, true); }
+            { var tx = Environment.GetEnvironmentVariable("RADIO_TEST_EXTRA"); if (tx != null) { var p = tx.Split(';'); st.Settings.Shuffle = p[0] != "seq"; if (p.Length > 1 && p[1] != "") { st.Settings.Schedule = Enumerable.Repeat(p[1], 24).ToList(); } if (p.Length > 2 && p[2] == "eq") { st.Settings.EqOn = true; st.Settings.Eq = new List<double> { 6, 4, 2, 0, 0, 0, 0, 2, 4, 6 }; eng.Eq.Set(true, st.Settings.Eq); } lock (station.L) station.Queue.Clear(); station.Fill(); } }
             if (HitsEngine.TestBase != null) { st.Hits.On = true; st.Hits.Every = 2; st.Hits.GapMin = 0; st.Hits.MaxDay = 2; st.Hits.From = 0; st.Hits.To = 23; hits.Fetch(true); }
             { var pf = Environment.GetEnvironmentVariable("RADIO_TEST_PROG"); if (!string.IsNullOrEmpty(pf)) { var pp = new Prog { T = Library.FromFile(pf, null), Time = DateTime.Now.AddMinutes(-3).ToString("HH:mm"), Cut = Environment.GetEnvironmentVariable("RADIO_TEST_PROGCUT") != null }; pp.T.Title = "תוכנית בדיקה"; pp.T.Artist = ""; lock (st) st.Programs.Add(pp); } }
             if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.NpUrl = MetaPusher.TestBase + "/np"; st.Meta.NpToken = "tok123"; st.Meta.LogoFile = Environment.GetEnvironmentVariable("RADIO_TEST_LOGO") ?? ""; st.Meta.DelaySec = 0.2; } }
@@ -595,7 +600,7 @@ namespace RadioStudio
                 testLog.Add("HOSTSTATUS " + host.Status + " duck=" + DeckSource.DuckTarget);
                 { string hn; bool hol = station.HolyNow(DateTime.Now, out hn); testLog.Add("HOLY now=" + hol + " name=" + hn + " ranges=" + st.HolyRanges.Count + " status=" + HolyCalendar.Status + " blocked=" + station.AdsBlocked(DateTime.Now) + " in3h=" + station.AdsBlocked(DateTime.Now.AddHours(3))); }
                 lock (st) foreach (var p in st.Programs) testLog.Add("PROG " + p.T.Title + " time=" + p.Time + " days=" + string.Join("", p.Days) + " date=" + p.Date + " cut=" + p.Cut + " key=" + p.LastKey + " on=" + p.On);
-                lock (station.L) testLog.Add("HITQUEUE " + string.Join(" > ", station.Queue.Select(q => (q.Hit ? "🔥" : "") + q.T.Title))); testLog.Add("HITS " + hits.Status + " since=" + st.Hits.Since + " list=" + string.Join(" | ", st.Hits.List.Take(6).Select(x => x.Rank + ":" + x.Title + "[" + x.Srcs + "]" + (x.File != null ? "✔" + hits.PlaysToday(x.File) : "✖")))); testLog.Add("ART " + meta.ArtLast); testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
+                lock (station.L) testLog.Add("HITQUEUE " + string.Join(" > ", station.Queue.Select(q => (q.Hit ? "🔥" : "") + q.T.Title))); testLog.Add("HITS " + hits.Status + " since=" + st.Hits.Since + " list=" + string.Join(" | ", st.Hits.List.Take(6).Select(x => x.Rank + ":" + x.Title + "[" + x.Srcs + "]" + (x.File != null ? "✔" + hits.PlaysToday(x.File) : "✖")))); testLog.Add("EXTRA shuffle=" + st.Settings.Shuffle + " hourPl=" + station.HourPlaylist(DateTime.Now) + " eq=" + st.Settings.EqOn + " talk=" + DeckSource.TalkDuck); testLog.Add("ART " + meta.ArtLast); testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
                 lock (st) testLog.Add("NEWSLOG " + string.Join(" | ", st.NewsLog.Select(n => n.Enter + " -> " + n.Exit + " " + n.Sec + "s")) + " maxIntro=" + maxI.ToString("0.00") + " maxOutro=" + maxO.ToString("0.00"));
                 lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));
                 lock (st) testLog.Add("TRACKS " + st.Tracks.Count + " HISTORY " + st.History.Count + " META " + st.Tracks.Count(t => t.Meta) + " onAir=" + station.OnAir + " peak=" + eng.PeakL.ToString("0.00"));

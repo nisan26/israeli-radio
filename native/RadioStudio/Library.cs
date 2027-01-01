@@ -259,6 +259,12 @@ namespace RadioStudio
                     if (general && set != null)
                     {
                         if (set.ContainsKey("normalize")) st.Settings.Normalize = Bool(set, "normalize");
+                        if (set.ContainsKey("shuffle")) st.Settings.Shuffle = Bool(set, "shuffle");
+                        if (set.ContainsKey("duckPct")) st.Settings.TalkDuckPct = Math.Max(0, Math.Min(100, Int(set, "duckPct", 20)));
+                        var sch = Obj(root, "schedule");
+                        if (sch != null) { var l = new List<string>(); for (int hh = 0; hh < 24; hh++) l.Add(Str(sch, hh.ToString())); if (l.Any(x => x != "")) { st.Settings.Schedule = l; res.General.Add("לוח שעות (" + l.Count(x => x != "") + " שעות)"); } }
+                        var eq = Obj(set, "eq");
+                        if (eq != null) { object bv; if (eq.TryGetValue("b", out bv) && bv is System.Collections.ArrayList) { var g = new List<double>(); foreach (var x in (System.Collections.ArrayList)bv) { try { g.Add(Convert.ToDouble(x)); } catch { g.Add(0); } } if (g.Count == 10) { st.Settings.Eq = g; st.Settings.EqOn = eq.ContainsKey("on") ? Bool(eq, "on") : g.Any(x => x != 0); } } }
                         // הגדרות כלליות: מעבר בין שירים, מרווחי חזרה, הפעלה אוטומטית
                         if (set.ContainsKey("fadeSec")) { st.Settings.CrossfadeSec = Math.Max(0, Math.Min(12, Int(set, "fadeSec", 3))); res.General.Add("מעבר בין שירים " + st.Settings.CrossfadeSec + " שנ׳"); }
                         if (set.ContainsKey("songGapMin")) { st.Settings.SongGapMin = Math.Max(0, Math.Min(1440, Int(set, "songGapMin", 60))); res.General.Add("אותו שיר לא חוזר " + st.Settings.SongGapMin + " דק׳"); }

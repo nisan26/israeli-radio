@@ -16,6 +16,7 @@ namespace RadioStudio
             var tp = new TabPage("🎬  תוכניות");
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(4, 2, 4, 0) };
             bar.Controls.Add(SBtn("➕ תוכנית חדשה", (s, e) => EditProg(null)));
+            bar.Controls.Add(SBtn("📁 מ-Google Drive", (s, e) => AddFromDrive()));
             bar.Controls.Add(SBtn("✏ עריכה", (s, e) => { var p = SelProg(); if (p != null) EditProg(p); }));
             bar.Controls.Add(SBtn("🗑 הסר", (s, e) => { var p = SelProg(); if (p == null) return; if (MessageBox.Show(this, "להסיר את התוכנית \"" + p.T.Title + "\" מהלוח? (הקובץ עצמו לא נמחק)", "תוכניות", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return; lock (st) st.Programs.Remove(p); saveDirty = true; FillProgs(); }));
             bar.Controls.Add(SBtn("▶ שדר עכשיו", (s, e) => { var p = SelProg(); if (p == null) return; station.QueueSpot(new Spot { T = p.T, Kind = "program" }); Toast("\"" + p.T.Title + "\" תעלה בסיום הפריט הנוכחי"); }));
@@ -47,16 +48,16 @@ namespace RadioStudio
             lvProg.EndUpdate();
         }
 
-        void EditProg(Prog p)
+        void EditProg(Prog p, string preFile = null)
         {
-            bool isNew = p == null; string file = isNew ? "" : p.T.File;
+            bool isNew = p == null; string file = isNew ? (preFile ?? "") : p.T.File;
             using (var f = new Form { Text = isNew ? "תוכנית חדשה" : "עריכת תוכנית", Size = new Size(560, 400), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
             {
                 int y = 14;
                 Func<string, Control, int, Control> row = (t, c, w) => { f.Controls.Add(new Label { Text = t, Location = new Point(16, y + 4), Size = new Size(130, 22) }); c.Location = new Point(150, y); c.Width = w; f.Controls.Add(c); y += 36; return c; };
                 var fileBox = (TextBox)row("קובץ השמע", new TextBox { Text = file, ReadOnly = true, RightToLeft = RightToLeft.No }, 290);
                 var pick = new Button { Text = "בחר…", Location = new Point(446, 12), Size = new Size(84, 28) }; f.Controls.Add(pick);
-                var name = (TextBox)row("שם התוכנית", new TextBox { Text = isNew ? "" : p.T.Title }, 290);
+                var name = (TextBox)row("שם התוכנית", new TextBox { Text = isNew ? (preFile != null ? Path.GetFileNameWithoutExtension(preFile) : "") : p.T.Title }, 290);
                 pick.Click += (s, e) => { using (var d = new OpenFileDialog { Filter = "קבצי שמע|*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.wma|הכל|*.*" }) if (d.ShowDialog(f) == DialogResult.OK) { fileBox.Text = d.FileName; if (name.Text.Trim().Length == 0) name.Text = Path.GetFileNameWithoutExtension(d.FileName); } };
                 TimeSpan t0; if (isNew || !TimeSpan.TryParse(p.Time, out t0)) t0 = new TimeSpan(20, 0, 0);
                 var time = (DateTimePicker)row("שעת שידור", new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Value = DateTime.Today + t0, RightToLeft = RightToLeft.No, RightToLeftLayout = false }, 90);

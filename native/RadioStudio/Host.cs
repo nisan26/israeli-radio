@@ -110,6 +110,7 @@ namespace RadioStudio
             try
             {
                 Thread.Sleep((int)(Math.Max(0, C.TalkDelay) * 1000 / eng.TestSpeed));
+                if (DeckSource.TalkDuck < 1f) { Log(c.Who, c.Text, c.Src, "לא שודר — השדרן במצב דיבור"); return; }
                 if (eng.Current == null || eng.Current.File != cur.File || station.Hold) { Log(c.Who, c.Text, c.Src, "לא שודר — השיר הוחלף"); return; }
                 string err;
                 double dur = eng.PlayOverlay(c.Path, (float)Math.Pow(10, C.BoostDb / 20.0), Math.Max(0, Math.Min(100, C.DuckPct)) / 100f, out err);

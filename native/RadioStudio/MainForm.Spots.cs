@@ -34,6 +34,7 @@ namespace RadioStudio
             bar.Controls.Add(SBtn("🗑 הסר", (s, e) => RemoveSpots()));
             bAdsPause = SBtn("⏸ השהה פרסומות", (s, e) => { st.Settings.AdsPaused = !st.Settings.AdsPaused; saveDirty = true; UpdateSpotStatus(); });
             bar.Controls.Add(bAdsPause);
+            bar.Controls.Add(SBtn("▶ שדר עכשיו", (s, e) => { int n = 0; foreach (var x in SpotSel()) if (!x.T.Missing) { station.QueueSpot(x); n++; } status.Text = n > 0 ? n + " פריטים ישודרו בסיום הפריט הנוכחי" : "בחר קודם פרסומת, חסות או ג'ינגל מהרשימה"; }));
             bar.Controls.Add(SBtn("🗓 לוח 24 שעות", (s, e) => ShowBoard()));
             bar.Controls.Add(SBtn("⬇ יומן למפרסמים (CSV)", (s, e) => ExportSpotLog()));
             bar.Controls.Add(new Label { Text = "ג'ינגל בין שירים כל", AutoSize = true, Margin = new Padding(10, 11, 2, 0) });

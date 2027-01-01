@@ -9,7 +9,7 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.9.2</Version>
+    <Version>3.0.0</Version>
     <Product>Radio Studio</Product>
     <DebugType>none</DebugType>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -25,6 +25,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="Microsoft.VisualBasic" />
   </ItemGroup>
   <!-- כל ה-DLL נארזים בתוך ה-EXE: קובץ אחד, בלי התקנה -->
   <Target Name="EmbedRefs" AfterTargets="ResolveAssemblyReferences">
