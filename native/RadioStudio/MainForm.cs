@@ -559,7 +559,7 @@ namespace RadioStudio
                 if (r != DialogResult.Yes) { e.Cancel = true; return; }
             }
             closing = true; ui.Stop(); saveT.Stop();
-            station.OnAir = false; if (news != null) { news.ExitNow(); news.Lis.Stop(); } eng.Stop(0.2); Thread.Sleep(Program.IsWindows ? 260 : 0);
+            station.OnAir = false; if (news != null) { news.ExitNow(); news.Lis.Stop(); news.Lis2.Stop(); } eng.Stop(0.2); Thread.Sleep(Program.IsWindows ? 260 : 0);
             if (!noSaveOnClose) Store.Save(st); eng.Dispose();
         }
 

@@ -45,7 +45,7 @@ namespace RadioStudio
             pbOutro = (ProgressBar)row("התאמה לסיום", new ProgressBar { Maximum = 100, Style = ProgressBarStyle.Continuous, RightToLeftLayout = true });
 
             lvNews = new DList { Dock = DockStyle.Fill };
-            lvNews.Columns.Add("מתי", 120); lvNews.Columns.Add("כניסה", 170); lvNews.Columns.Add("יציאה", 170); lvNews.Columns.Add("משך", 70);
+            lvNews.Columns.Add("מתי", 120); lvNews.Columns.Add("כניסה", 170); lvNews.Columns.Add("יציאה", 170); lvNews.Columns.Add("משך", 70); lvNews.Columns.Add("מקור", 80);
             tp.Controls.Add(lvNews); tp.Controls.Add(info); tp.Controls.Add(bar);
             RefreshNewsLog(); newsTab = tp;
             return tp;
@@ -58,7 +58,7 @@ namespace RadioStudio
             if (l.Count == newsLogCount) return; newsLogCount = l.Count;
             lvNews.BeginUpdate(); lvNews.Items.Clear();
             for (int i = l.Count - 1; i >= 0 && i >= l.Count - 200; i--)
-                lvNews.Items.Add(new ListViewItem(new[] { Store.FromMs(l[i].At).ToString("dd/MM HH:mm"), l[i].Enter ?? "", l[i].Exit ?? "", l[i].Sec > 0 ? Store.Fmt(l[i].Sec) : "—" }));
+                lvNews.Items.Add(new ListViewItem(new[] { Store.FromMs(l[i].At).ToString("dd/MM HH:mm"), l[i].Enter ?? "", l[i].Exit ?? "", l[i].Sec > 0 ? Store.Fmt(l[i].Sec) : "—", l[i].Src ?? "" }));
             lvNews.EndUpdate();
         }
 
@@ -77,6 +77,7 @@ namespace RadioStudio
             newsCfg.Text = !c.On ? "כבוי — מפעילים ב\"הגדרות חדשות\"" : string.IsNullOrEmpty(c.Url) ? "חסרה כתובת סטרים" : c.Hours.Count == 0 ? "לא נבחרו שעות" :
                 "בשעות " + string.Join(",", c.Hours.OrderBy(a => a)) + " בדקה :" + c.Minute.ToString("00") + " · פתיח: " + (L.Intro != null || !string.IsNullOrEmpty(c.IntroFile) ? Path.GetFileName(c.IntroFile) : "לפי שעון") + " · סיום: " + (!string.IsNullOrEmpty(c.OutroFile) ? Path.GetFileName(c.OutroFile) : c.FixedSec + " שניות");
             newsConn.Text = !L.Running ? "לא מחובר (מתחבר לבד לפני המהדורה)" : L.Connected ? "✔ מחובר" : "מתחבר… " + (L.Error ?? "");
+            if (c.BackupOn && !string.IsNullOrEmpty(c.BackupUrl)) { var B = news.Lis2; newsConn.Text += "   ·   גיבוי: " + (!B.Running ? "ממתין" : B.Connected ? "✔ מחובר · רמה " + (int)(B.Level * 100) + "% · פתיח " + (int)(B.IntroScore * 100) + "%" : "מתחבר… " + (B.Error ?? "")); }
             pbLevel.Value = Math.Max(0, Math.Min(100, (int)(L.Level * 100)));
             pbIntro.Value = L.Running ? Math.Max(0, Math.Min(100, (int)(L.IntroScore * 100))) : 0;
             pbOutro.Value = L.Running ? Math.Max(0, Math.Min(100, (int)(L.OutroScore * 100))) : 0;
@@ -103,6 +104,10 @@ namespace RadioStudio
                     b.Click += (s, e) => { using (var d = new OpenFileDialog { Filter = "קבצי שמע|*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.wma|הכל|*.*" }) if (d.ShowDialog(f) == DialogResult.OK) tb.Text = d.FileName; };
                     f.Controls.Add(b); return tb;
                 };
+                y += 34; var bkOn = new CheckBox { Text = "סטרים גיבוי", Checked = c.BackupOn, Location = new Point(16, y), Size = new Size(170, 24) }; f.Controls.Add(bkOn);
+                var bkUrl = new TextBox { Text = c.BackupUrl, Location = new Point(190, y), Width = 430, RightToLeft = RightToLeft.No }; f.Controls.Add(bkUrl);
+                y += 26; f.Controls.Add(new Label { Text = "תחנה שנייה שמשדרת את אותה מהדורה עם אותו פתיח. הראשי תמיד קודם; עולים מהגיבוי רק כשהפתיח נשמע בו ולא בראשי.", Location = new Point(190, y), Size = new Size(440, 34), ForeColor = Color.Gray });
+                y += 8;
                 var intro = filerow("קובץ פתיח החדשות", c.IntroFile);
                 y += 26; f.Controls.Add(new Label { Text = "התוכנה מאזינה לסטרים, וכשהיא שומעת את הפתיח הזה — עולה לשידור מתחילתו. ריק = כניסה לפי שעון.", Location = new Point(190, y), Size = new Size(440, 34), ForeColor = Color.Gray });
                 y += 8; var outro = filerow("קובץ סיום החדשות", c.OutroFile);
@@ -132,6 +137,7 @@ namespace RadioStudio
                 f.Controls.Add(ok); f.AcceptButton = ok;
                 f.ClientSize = new Size(f.ClientSize.Width, y + 56);
                 if (f.ShowDialog(this) != DialogResult.OK) return;
+                c.BackupOn = bkOn.Checked; c.BackupUrl = bkUrl.Text.Trim();
                 c.On = on.Checked; c.Url = url.Text.Trim(); c.IntroFile = intro.Text.Trim(); c.OutroFile = outro.Text.Trim();
                 c.Days = Enumerable.Range(0, 7).Where(i => days[i].Checked).ToList(); c.Hours = Enumerable.Range(0, 24).Where(i => hours[i].Checked).ToList();
                 c.Minute = (int)minute.Value; c.LeadSec = (int)lead.Value; c.GraceSec = (int)grace.Value; c.Sensitivity = (int)sens.Value; c.FixedSec = (int)fix.Value; c.MaxMin = (int)max.Value;
@@ -147,6 +153,7 @@ namespace RadioStudio
             var v = Environment.GetEnvironmentVariable("RADIO_TEST_NEWS");
             if (string.IsNullOrEmpty(v)) return;
             var p = v.Split(';');
+            if (p.Length > 3) { st.News.BackupOn = true; st.News.BackupUrl = p[3]; }
             st.News.Url = p[0]; st.News.IntroFile = p[1]; st.News.OutroFile = p.Length > 2 ? p[2] : ""; st.News.On = false;
             string err = news.LoadPrints();
             testLog.Add("NEWS prints intro=" + (news.Lis.Intro == null ? "none" : news.Lis.Intro.Seconds.ToString("0.0") + "s") + " outro=" + (news.Lis.Outro == null ? "none" : news.Lis.Outro.Seconds.ToString("0.0") + "s") + " err=" + err);

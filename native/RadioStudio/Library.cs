@@ -341,7 +341,8 @@ namespace RadioStudio
                             c.MaxMin = Math.Max(1, Math.Min(60, Int(d, "maxMin", c.MaxMin)));
                             int fs = Int(d, "streamSec", 0); if (fs >= 20) c.FixedSec = Math.Min(1800, fs);
                             object v; if (d.TryGetValue("hours", out v)) c.Hours = Ints(v, 0, 23) ?? c.Hours; if (d.TryGetValue("days", out v)) c.Days = Ints(v, 0, 6) ?? c.Days;
-                            res.News = true; res.NewsNote = pick[0];
+                            { var an = srcs["מנוע החדשות"]; string bu = an != null ? Str(an, "rsBkUrl").Trim() : ""; if (bu != "") { c.BackupUrl = bu; c.BackupOn = !an.ContainsKey("rsBkOn") || an["rsBkOn"] == null || Bool(an, "rsBkOn"); } }
+                            res.News = true; res.NewsNote = pick[0] + (c.BackupUrl != "" ? " + סטרים גיבוי" + (c.BackupOn ? "" : " (כבוי)") : "");
                             var miss = new List<string>();
                             if (c.IntroFile != "" && !File.Exists(c.IntroFile)) miss.Add("קובץ הפתיח (" + c.IntroFile + ")");
                             if (c.OutroFile != "" && !File.Exists(c.OutroFile)) miss.Add("קובץ הסיום (" + c.OutroFile + ")");

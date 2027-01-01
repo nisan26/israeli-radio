@@ -24,10 +24,12 @@ namespace RadioStudio
         public double BackSec = 0.5;       // כניסה מעט לפני תחילת הפתיח
         public int FixedSec = 180;         // משך קבוע כשאין קובץ סיום
         public int MaxMin = 8;             // תקרה — תמיד חוזרים למוזיקה
+        public bool BackupOn; public string BackupUrl = "";   // סטרים גיבוי: תחנה שנייה עם אותה מהדורה
+        public int BackupWaitSec = 5;      // כמה לחכות לסטרים הראשי אחרי שהפתיח נשמע בגיבוי
         public int ClockOffsetSec = 0;     // כניסה לפי שעון (בלי קובץ פתיח): שניות אחרי הדקה
     }
 
-    public class NewsLogItem { public long At; public string Enter, Exit; public int Sec; }
+    public class NewsLogItem { public long At; public string Enter, Exit; public int Sec; public string Src; }
 
     /// <summary>טביעת-אצבע אקוסטית: צורת הספקטרום (24 פסים) לאורך הזמן.</summary>
     class Fingerprint
@@ -281,6 +283,10 @@ namespace RadioStudio
         public enum St { Idle, Listening, OnAir }
         readonly AppState app; readonly Station station; readonly AudioEngine eng;
         public readonly StreamListener Lis = new StreamListener();
+        public readonly StreamListener Lis2 = new StreamListener();      // סטרים גיבוי
+        StreamListener cur; DateTime bkHitAt = DateTime.MaxValue;
+        public bool OnBackup { get { return State == St.OnAir && cur == Lis2; } }
+        bool BkOn { get { return C.BackupOn && !string.IsNullOrEmpty(C.BackupUrl) && !string.Equals(C.BackupUrl.Trim(), (C.Url ?? "").Trim(), StringComparison.OrdinalIgnoreCase); } }
         public volatile St State = St.Idle;
         public volatile string Status = "";
         public volatile bool Monitor;                 // האזנת-בדיקה בלי לעלות לאוויר
@@ -302,6 +308,7 @@ namespace RadioStudio
             Lis.Intro = null; Lis.Outro = null;
             try { if (!string.IsNullOrEmpty(C.IntroFile)) Lis.Intro = Fingerprint.FromFile(C.IntroFile, false, 6); } catch (Exception e) { err = "קובץ הפתיח: " + e.Message; }
             try { if (!string.IsNullOrEmpty(C.OutroFile)) Lis.Outro = Fingerprint.FromFile(C.OutroFile, true, 6); } catch (Exception e) { err = (err == null ? "" : err + " · ") + "קובץ הסיום: " + e.Message; }
+            Lis2.Intro = Lis.Intro; Lis2.Outro = Lis.Outro;
             return err;
         }
         public void ResetPrints() { fpKey = ""; }
@@ -310,6 +317,9 @@ namespace RadioStudio
         {
             LoadPrints();
             Lis.Thr = Math.Max(0.3f, Math.Min(0.95f, C.Sensitivity / 100f));
+            Lis2.Intro = Lis.Intro; Lis2.Outro = Lis.Outro; Lis2.Thr = Lis.Thr;
+            if (!BkOn) { if (Lis2.Running && cur != Lis2) Lis2.Stop(); }
+            else if (!(Lis2.Running && Lis2.Url == C.BackupUrl)) { Lis2.Stop(); Thread.Sleep(50); Lis2.Url = C.BackupUrl; Lis2.TestSpeed = eng.TestSpeed; Lis2.Start(); }
             if (Lis.Running && Lis.Url == C.Url) return;
             Lis.Stop(); Thread.Sleep(50); Lis.Url = C.Url; Lis.TestSpeed = eng.TestSpeed; Lis.Start();
         }
@@ -335,9 +345,9 @@ namespace RadioStudio
                 if (State == St.Idle)
                 {
                     var t = station.OnAir ? NextTarget(now) : null;
-                    if (t != null) { target = t.Value; manual = false; EnsureStream(); Lis.ClearHits(); State = St.Listening; Status = "🎧 מאזין לסטרים — ממתין לפתיח של " + target.ToString("HH:mm"); Fire(); }
+                    if (t != null) { target = t.Value; manual = false; EnsureStream(); Lis.ClearHits(); Lis2.ClearHits(); bkHitAt = DateTime.MaxValue; State = St.Listening; Status = "🎧 מאזין לסטרים" + (BkOn ? " ולגיבוי" : "") + " — ממתין לפתיח של " + target.ToString("HH:mm"); Fire(); }
                     else if (Monitor) { EnsureStream(); Status = Lis.Connected ? "🎧 האזנת בדיקה — הסטרים מחובר" : "מתחבר לסטרים… " + (Lis.Error ?? ""); }
-                    else { if (Lis.Running) Lis.Stop(); Status = C.On ? "ממתין למהדורה הבאה" : "כבוי"; }
+                    else { if (Lis.Running) Lis.Stop(); if (Lis2.Running) Lis2.Stop(); Status = C.On ? "ממתין למהדורה הבאה" : "כבוי"; }
                 }
                 else if (State == St.Listening)
                 {
@@ -347,26 +357,39 @@ namespace RadioStudio
                         if (Lis.IntroHitPos >= 0)
                         {
                             long start = Lis.IntroHitPos - (long)((Lis.Intro.Seconds + C.BackSec) * StreamListener.Rate) * 2;
-                            Enter(start, "הפתיח זוהה (" + (int)(Lis.IntroHitScore * 100) + "%)");
+                            Enter(Lis, start, "הפתיח זוהה (" + (int)(Lis.IntroHitScore * 100) + "%)");
+                        }
+                        else if (BkOn && Lis2.IntroHitPos >= 0)
+                        {
+                            // הראשי תמיד קודם: נותנים לו כמה שניות להשמיע את אותו פתיח, ורק אז עולים מהגיבוי
+                            if (bkHitAt == DateTime.MaxValue) { bkHitAt = now; Status = "🎧 הפתיח נשמע בסטרים הגיבוי — בודק את הראשי"; }
+                            bool mainDead = !Lis.Connected || (DateTime.UtcNow - Lis.LastData).TotalSeconds > 4;
+                            if (mainDead || (now - bkHitAt).TotalSeconds >= Math.Max(0, C.BackupWaitSec) / eng.TestSpeed)
+                            {
+                                long start = Lis2.IntroHitPos - (long)((Lis.Intro.Seconds + C.BackSec) * StreamListener.Rate) * 2;
+                                Enter(Lis2, start, "גיבוי — הפתיח זוהה (" + (int)(Lis2.IntroHitScore * 100) + "%)" + (mainDead ? " · הראשי נפל" : ""));
+                            }
                         }
                         else if (now > target.AddSeconds(C.GraceSec)) GiveUp("הפתיח לא זוהה");
                     }
                     else if (now >= target.AddSeconds(C.ClockOffsetSec))
                     {
-                        if (Lis.Connected && Lis.Written > 0) Enter(Lis.Written - StreamListener.Rate / 5 * 2, "לפי שעון");
+                        if (Lis.Connected && Lis.Written > 0) Enter(Lis, Lis.Written - StreamListener.Rate / 5 * 2, "לפי שעון");
+                        else if (BkOn && Lis2.Connected && Lis2.Written > 0 && now >= target.AddSeconds(C.ClockOffsetSec + 4 / eng.TestSpeed)) Enter(Lis2, Lis2.Written - StreamListener.Rate / 5 * 2, "גיבוי — לפי שעון · הראשי לא מחובר");
                         else if (now > target.AddSeconds(C.GraceSec)) GiveUp("הסטרים לא התחבר");
                     }
                 }
                 else if (State == St.OnAir)
                 {
                     double el = (now - airStart).TotalSeconds;
-                    if (exitAt == DateTime.MaxValue && Lis.Outro != null && el > 15 && Lis.OutroHitPos >= 0)
-                    { exitAt = now.AddSeconds((air != null ? air.DelaySec : 0) / eng.TestSpeed + 0.3); exitHow = "הסיום זוהה (" + (int)(Lis.OutroHitScore * 100) + "%)"; }
+                    var A = cur ?? Lis;
+                    if (exitAt == DateTime.MaxValue && A.Outro != null && el > 15 && A.OutroHitPos >= 0)
+                    { exitAt = now.AddSeconds((air != null ? air.DelaySec : 0) / eng.TestSpeed + 0.3); exitHow = "הסיום זוהה (" + (int)(A.OutroHitScore * 100) + "%)"; }
                     if (now >= exitAt) Exit(exitHow);
-                    else if (Lis.Outro == null && !manual && el >= C.FixedSec) Exit("משך קבוע");
+                    else if (A.Outro == null && !manual && el >= C.FixedSec) Exit("משך קבוע");
                     else if (el >= C.MaxMin * 60) Exit("תקרת זמן");
-                    else if ((DateTime.UtcNow - Lis.LastData).TotalSeconds > 10) Exit("הסטרים נפל");
-                    else Status = "📰 חדשות באוויר — " + Store.Fmt(el) + (exitAt != DateTime.MaxValue ? " · הסיום זוהה" : "");
+                    else if ((DateTime.UtcNow - A.LastData).TotalSeconds > 10) Exit("הסטרים נפל");
+                    else Status = "📰 חדשות באוויר" + (A == Lis2 ? " (מסטרים הגיבוי)" : "") + " — " + Store.Fmt(el) + (exitAt != DateTime.MaxValue ? " · הסיום זוהה" : "");
                 }
             }
             finally { System.Threading.Monitor.Exit(tl); }
@@ -380,13 +403,14 @@ namespace RadioStudio
             Program.Log("news skip: " + why); Fire();
         }
 
-        void Enter(long startPos, string how)
+        void Enter(StreamListener src, long startPos, string how)
         {
+            cur = src;
             doneKey = target.ToString("yyyyMMddHHmm"); enterHow = how;
-            air = new StreamListener.Air(Lis, startPos);
+            air = new StreamListener.Air(src, startPos);
             station.EnterNews();
             eng.AddLive(air);
-            Lis.OutroHitPos = -1; exitAt = DateTime.MaxValue; exitHow = "";
+            src.OutroHitPos = -1; exitAt = DateTime.MaxValue; exitHow = "";
             airStart = DateTime.Now; State = St.OnAir; Status = "📰 חדשות באוויר"; Fire();
         }
 
@@ -395,8 +419,8 @@ namespace RadioStudio
             var a = air; air = null;
             if (a != null) { a.FadeOut(); var x = a; ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(600); eng.RemoveLive(x); }); }
             int sec = (int)(DateTime.Now - airStart).TotalSeconds;
-            lock (app) { app.NewsLog.Add(new NewsLogItem { At = Store.NowMs(), Enter = enterHow, Exit = how, Sec = sec }); if (app.NewsLog.Count > 500) app.NewsLog.RemoveRange(0, app.NewsLog.Count - 500); }
-            State = St.Idle; Status = "המהדורה הסתיימה (" + how + ")";
+            lock (app) { app.NewsLog.Add(new NewsLogItem { At = Store.NowMs(), Enter = enterHow, Exit = how, Sec = sec, Src = cur == Lis2 ? "גיבוי" : "ראשי" }); if (app.NewsLog.Count > 500) app.NewsLog.RemoveRange(0, app.NewsLog.Count - 500); }
+            cur = null; State = St.Idle; Status = "המהדורה הסתיימה (" + how + ")";
             station.ExitNews(); Fire();
         }
 
@@ -407,13 +431,14 @@ namespace RadioStudio
                 if (State == St.OnAir || string.IsNullOrEmpty(C.Url)) return;
                 EnsureStream(); target = DateTime.Now; manual = true;
                 for (int i = 0; i < 80 && Lis.Written == 0; i++) Thread.Sleep(100);
+                if (Lis.Written == 0 && BkOn && Lis2.Written > 0) { Enter(Lis2, Lis2.Written - StreamListener.Rate / 5 * 2, "גיבוי — ידני · הראשי לא מחובר"); return; }
                 if (Lis.Written == 0) { Status = "⚠ הסטרים לא התחבר: " + (Lis.Error ?? ""); Fire(); return; }
-                Enter(Lis.Written - StreamListener.Rate / 5 * 2, "ידני");
+                Enter(Lis, Lis.Written - StreamListener.Rate / 5 * 2, "ידני");
             }
         }
         public void ExitNow() { lock (tl) { if (State == St.OnAir) Exit("ידני"); else if (State == St.Listening) GiveUp("בוטל ידנית"); } }
 
         /// <summary>לבדיקה: פותח חלון-האזנה עכשיו, כאילו המהדורה בעוד רגע.</summary>
-        public void ListenNow() { lock (tl) { if (State != St.Idle) return; target = DateTime.Now; manual = false; EnsureStream(); Lis.ClearHits(); State = St.Listening; Status = "🎧 מאזין — ממתין לפתיח"; Fire(); } }
+        public void ListenNow() { lock (tl) { if (State != St.Idle) return; target = DateTime.Now; manual = false; EnsureStream(); Lis.ClearHits(); Lis2.ClearHits(); bkHitAt = DateTime.MaxValue; State = St.Listening; Status = "🎧 מאזין — ממתין לפתיח"; Fire(); } }
     }
 }
