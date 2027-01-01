@@ -650,6 +650,13 @@ h2.pagetitle{font-size:23px}
 .uitabs button:hover{border-color:var(--accent);color:var(--accent)}
 .uitabs button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--onfill);box-shadow:0 3px 10px rgba(61,139,255,.28)}
 .uitab-off{display:none!important}
+/* VER 1103 — פרסומות + חדשות AI */
+.sptabs{gap:6px;margin-bottom:12px}
+.sptabs .btn.small{padding:9px 16px;border-radius:999px;background:var(--panel);border:1.5px solid var(--line);font-size:14.5px;font-weight:700;color:var(--muted)}
+.sptabs .btn.small:hover{border-color:var(--accent);color:var(--accent);background:var(--panel)}
+.sptabs .btn.small.active{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--onfill);box-shadow:0 3px 10px rgba(61,139,255,.28)}
+.spblocked{background:rgba(194,106,0,.10);border:1.5px solid rgba(194,106,0,.45);color:#8a4b00;border-radius:12px;padding:11px 16px;margin-bottom:14px;font-size:14px;cursor:pointer}
+#sec-ainews>.colpanel{border-radius:14px;padding:18px 20px;margin-bottom:14px;box-shadow:0 2px 10px rgba(30,50,90,.06)}
 </style>
     <!-- ================= LIVE ================= -->
     <section class="section active" id="sec-live">
@@ -814,25 +821,42 @@ h2.pagetitle{font-size:23px}
 
       <div class="sptabs" id="sp-tabs">
         <button class="btn small active" data-sptab="files">🎧 קבצים ותזמון</button>
+        <button class="btn small" data-sptab="rules">⏸ שבת, חגים והפסקה</button>
         <button class="btn small" data-sptab="board">🗓 לוח השידור</button>
         <button class="btn small" data-sptab="log">📋 יומן שידורים</button>
       </div>
 
       <!-- 🎧 קבצים ותזמון -->
       <div class="sppane active" id="sppane-files">
-        <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn primary" id="btn-link-ads">🔗 חבר תיקיית פרסומות</button>
-          <button class="btn" id="btn-add-ads">➕ הוסף פרסומות</button>
-          <button class="btn" id="btn-add-sponsors">➕ הוסף חסויות</button>
-          <button class="btn" id="btn-add-jingles">➕ הוסף ג'ינגלים</button>
-          <button class="btn" id="btn-open-ads">📂 פתח תיקיית פרסומות</button>
+        <div id="sp-blocked" class="spblocked" style="display:none" onclick="spTab('rules')" title="לחץ למעבר להגדרות ההפסקה"></div>
+        <div class="card">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <button class="btn primary" id="btn-link-ads">🔗 חבר תיקיית פרסומות</button>
+            <button class="btn" id="btn-add-ads">➕ הוסף פרסומות</button>
+            <button class="btn" id="btn-add-sponsors">➕ הוסף חסויות</button>
+            <button class="btn" id="btn-add-jingles">➕ הוסף ג'ינגלים</button>
+            <button class="btn" id="btn-open-ads">📂 פתח תיקייה</button>
+            <button class="btn" id="sp-bulk" style="margin-inline-start:auto">⚡ תזמון קבוצתי</button>
+          </div>
+          <div class="hint" style="margin-top:10px;font-size:13px" id="sp-sum">—</div>
+          <div class="hint" style="margin-top:4px;font-size:12.5px">🎵 קובץ מתוזמן לעולם לא קוטע שיר — הוא ממתין בתור ומתחיל מיד כשהשיר מסתיים</div>
         </div>
-        <div class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-          <button class="btn primary" id="sp-bulk">⚡ תזמון קבוצתי — הגדר לכמה קבצים יחד</button>
-          <span class="hint" style="font-size:13px">🎵 קובץ מתוזמן לעולם לא קוטע שיר — הוא ממתין בתור ומתחיל מיד כשהשיר מסתיים</span>
-          <span class="hint" style="flex-basis:100%" id="sp-sum">—</span>
+        <div id="ads-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">
+          <div class="card"><h3>📢 פרסומות</h3><div id="ads-list"></div></div>
+          <div class="card"><h3>🤝 חסויות</h3><div id="sponsors-list"></div></div>
+          <div class="card"><h3>🎺 ג'ינגלים</h3>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px">📰 ג'ינגלים "מיד אחרי החדשות":
+              <select id="pn-mode" onchange="S.settings.pnMode=this.value;save();try{spRefresh();}catch(e){}toast('✅ נשמר')">
+                <option value="one">אחד בכל מהדורה — לפי הסדר 1 → 2 → 3…</option>
+                <option value="all">כולם ברצף בכל מהדורה — 1, 2, 3…</option></select></div>
+            <div id="jingles-list"></div></div>
         </div>
+      </div>
+
+      <!-- ⏸ שבת, חגים והפסקה -->
+      <div class="sppane" id="sppane-rules">
         <div class="card" id="shabbat-card" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+          <h3 style="flex-basis:100%;margin:0">🕯️ שבת</h3>
           <label class="ck" style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer"><input type="checkbox" id="shb-on" style="width:18px;height:18px"> 🕯️ מצב שבת — בלי פרסומות בשבת</label>
           <span style="display:flex;align-items:center;gap:6px;font-size:13px">זמנים <select id="shb-mode" style="min-width:170px"><option value="online">לפי הרשת (אמיתי)</option><option value="manual">ידני קבוע</option></select></span>
           <span id="shb-city-wrap" style="display:flex;align-items:center;gap:6px;font-size:13px">עיר <select id="shb-city" style="min-width:150px"></select></span>
@@ -844,6 +868,7 @@ h2.pagetitle{font-size:23px}
           <span class="hint" style="flex-basis:100%" id="shb-status">בין כניסת שבת לצאת שבת — רק פרסומות וחסויות לא מתנגנים. ג׳ינגלים, מוזיקה וחדשות ממשיכים כרגיל.</span>
         </div>
         <div class="card" id="adpause-card" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+          <h3 style="flex-basis:100%;margin:0">⏸ הפסקה ידנית וחגים</h3>
           <button class="btn" id="adp-btn" style="font-size:15px;font-weight:700;padding:10px 18px">⏸ הפסק פרסומות וחסויות</button>
           <span style="display:flex;align-items:center;gap:6px;font-size:13px">למשך
             <select id="adp-dur" style="min-width:150px">
@@ -858,16 +883,6 @@ h2.pagetitle{font-size:23px}
           <button class="btn small" id="yt-refresh" title="משיכת לוח-החגים מהרשת">↻ עדכן חגים</button>
           <span class="hint" style="flex-basis:100%" id="adp-status">—</span>
           <span class="hint" style="flex-basis:100%" id="yt-next"></span>
-        </div>
-        <div id="ads-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">
-          <div class="card"><h3>📢 פרסומות</h3><div id="ads-list"></div></div>
-          <div class="card"><h3>🤝 חסויות</h3><div id="sponsors-list"></div></div>
-          <div class="card"><h3>🎺 ג'ינגלים</h3>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px">📰 ג'ינגלים "מיד אחרי החדשות":
-              <select id="pn-mode" onchange="S.settings.pnMode=this.value;save();try{spRefresh();}catch(e){}toast('✅ נשמר')">
-                <option value="one">אחד בכל מהדורה — לפי הסדר 1 → 2 → 3…</option>
-                <option value="all">כולם ברצף בכל מהדורה — 1, 2, 3…</option></select></div>
-            <div id="jingles-list"></div></div>
         </div>
       </div>
 
@@ -5256,7 +5271,7 @@ function playedMainWire(){
 function renderAll(){try{renderLibrarySoon();}catch(e){}renderMusic();renderAdLists();renderHours();renderLog();renderQueue();renderLiveInfo();renderPrograms();renderPlayed();try{renderPlayedMain();playedMainWire();tagFillRender();}catch(e){}if(typeof spRenderAll==='function')spRenderAll();}
 /* 🏷 מספר-גרסה — עולה ב-1 בכל שדרוג, כדי לעקוב איזה עדכון רץ בפועל.
    מוצג מתחת לשם-התחנה בפינה, ונכתב גם לכותרת-החלון. */
-const APP_VER='VER 1102', APP_BUILD='2027-01-01';
+const APP_VER='VER 1103', APP_BUILD='2027-01-01';
 async function init(){
   Neutralino.init();
   try{
@@ -6315,6 +6330,9 @@ function adpRender(){
       st.textContent='פרסומות וחסויות משודרות כרגיל. הכפתור עוצר אותן מיד — ההפסקה נשמרת גם אם התוכנה נסגרת ונפתחת.';
     }
   }
+  try{const bn=$('#sp-blocked'),blk2=(typeof adsBlocked==='function')?adsBlocked(new Date()):null,off=ap.on||(blk2&&(blk2.holiday||blk2.shabbat));
+    if(bn){bn.style.display=off?'':'none';if(off&&st)bn.innerHTML=st.innerHTML;}
+    const tb=document.querySelector('#sp-tabs [data-sptab="rules"]');if(tb)tb.textContent=off?'⏸ שבת, חגים והפסקה · פעיל עכשיו':'⏸ שבת, חגים והפסקה';}catch(e){}
   const nx=$('#yt-next');
   if(nx){
     if(yt.on===false){nx.textContent='זיהוי החגים כבוי — פרסומות ישודרו גם בחג.';}
@@ -12279,11 +12297,11 @@ function uiTabs(root,key,tabs){
   if(!root)return;
   if(!(key in UITAB.cur)){let v=0;try{v=+(localStorage.getItem('uitab.'+key)||0)||0;}catch(e){}UITAB.cur[key]=v;}
   if(UITAB.cur[key]>=tabs.length)UITAB.cur[key]=0;
-  const isBlk=e=>e.classList.contains('card')||e.classList.contains('host-grid');
+  const isBlk=e=>e.classList.contains('card')||e.classList.contains('host-grid')||e.classList.contains('colpanel');
   let bar=[...root.children].find(e=>e.classList.contains('uitabs'));
   if(!bar){bar=document.createElement('div');bar.className='uitabs';root.insertBefore(bar,[...root.children].find(isBlk)||null);}
   const kids=[...root.children].filter(isBlk);
-  kids.forEach(el=>{const h=el.querySelector('h3');const txt=(el.id?'#'+el.id+' ':'')+(h?h.textContent:'');
+  kids.forEach(el=>{const h=el.querySelector('h3,.snbig');const txt=(el.id?'#'+el.id+' ':'')+(h?h.textContent:'');
     let i=tabs.findIndex(t=>t.m&&t.m.test(txt));if(i<0)i=tabs.findIndex(t=>t.rest);if(i<0)i=0;el.dataset.uitab=i;});
   const show=()=>{const cur=UITAB.cur[key];kids.forEach(el=>el.classList.toggle('uitab-off',+el.dataset.uitab!==cur));
     [...bar.children].forEach((b,i)=>b.classList.toggle('on',i===cur));};
@@ -12304,6 +12322,7 @@ const HOST_TABS=[{t:'🎛 בקרה ומעקב',m:/#host-live|היסטורי/},{t
 function uiTabsInit(){
   try{uiTabs(document.getElementById('sec-more'),'more',[{t:'📖 יומן שידור',m:/יומן שידור/},{t:'⚙️ הגדרות כלליות',m:/הגדרות/,rest:true},
     {t:'🎚 סאונד ומיקס',m:/אקולייזר|אות על פתיח/},{t:'📡 שרת השידור',m:/מה מתנגן/},{t:'💾 גיבוי',m:/גיבוי/}]);}catch(e){}
+  try{uiTabs(document.getElementById('sec-ainews'),'ainews',[{t:'🤖 מנוע החדשות',m:/מנוע החדשות/,rest:true},{t:'🎓 קבצי פתיח וסיום',m:/לומד/},{t:'🛰 מנוע-עזר (מקור שני)',m:/מנוע-עזר/}]);}catch(e){}
 }
 uiTabsInit();
 function hostRenderUI(){
