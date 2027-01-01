@@ -8,7 +8,7 @@ namespace RadioStudio
 {
     static class Program
     {
-        public const string Version = "2.2.2";
+        public const string Version = "2.2.3";
         public static string BaseDir;
         public static bool IsWindows = Environment.OSVersion.Platform == PlatformID.Win32NT;
 

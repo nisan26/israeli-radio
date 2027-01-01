@@ -139,7 +139,7 @@ namespace RadioStudio
         }
 
         /// <summary>ייבוא ספריית השירים מקובץ הנתונים של התוכנה הישנה (radio-data.json).</summary>
-        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(); }
+        public class ImportResult { public int Songs, Spots, SpotsInFile, SpotsDup, SongsInFile; public bool News, Shabbat, HasTracks; public string NewsNote = ""; public List<string> Found = new List<string>(), General = new List<string>(); }
 
         static string OldPath(string f, string baseDir)
         {
@@ -162,7 +162,9 @@ namespace RadioStudio
         static Dictionary<string, object> Obj(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v as Dictionary<string, object> : null; }
 
         /// <summary>ייבוא מהתוכנה הישנה — בוחרים מה לקחת: שירים · פרסומות וג'ינגלים · הגדרות חדשות ושבת.</summary>
-        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, out string error)
+        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, out string error) { return ImportOld(st, jsonFile, songs, spots, news, false, out error); }
+
+        public static ImportResult ImportOld(AppState st, string jsonFile, bool songs, bool spots, bool news, bool general, out string error)
         {
             error = null; var res = new ImportResult();
             string baseDir = Path.GetDirectoryName(Path.GetFullPath(jsonFile));
@@ -214,6 +216,15 @@ namespace RadioStudio
                             st.Settings.StationName = (string)nm;
                     }
                     var set = s as Dictionary<string, object>;
+                    if (general && set != null)
+                    {
+                        // הגדרות כלליות: מעבר בין שירים, מרווחי חזרה, הפעלה אוטומטית
+                        if (set.ContainsKey("fadeSec")) { st.Settings.CrossfadeSec = Math.Max(0, Math.Min(12, Int(set, "fadeSec", 3))); res.General.Add("מעבר בין שירים " + st.Settings.CrossfadeSec + " שנ׳"); }
+                        if (set.ContainsKey("songGapMin")) { st.Settings.SongGapMin = Math.Max(0, Math.Min(1440, Int(set, "songGapMin", 60))); res.General.Add("אותו שיר לא חוזר " + st.Settings.SongGapMin + " דק׳"); }
+                        if (set.ContainsKey("artistGapMin")) { st.Settings.ArtistGapMin = Math.Max(0, Math.Min(1440, Int(set, "artistGapMin", 30))); res.General.Add("אותו זמר לא חוזר " + st.Settings.ArtistGapMin + " דק׳"); }
+                        if (set.ContainsKey("autoStart")) { st.Settings.AutoStart = Bool(set, "autoStart"); res.General.Add("שידור אוטומטי בפתיחה: " + (st.Settings.AutoStart ? "כן" : "לא")); }
+                        res.General.Add("שם התחנה: " + st.Settings.StationName);
+                    }
                     if (spots && set != null)
                     {
                         var sh = Obj(set, "shabbat");

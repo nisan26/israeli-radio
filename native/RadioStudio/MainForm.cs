@@ -356,22 +356,23 @@ namespace RadioStudio
 
         void ImportOld()
         {
-            using (var d = new OpenFileDialog { Title = "בחר את radio-data.json של התוכנה הישנה", Filter = "radio-data.json|*.json" })
+            using (var d = new OpenFileDialog { Title = "בחר את radio-data.json של התוכנה הישנה (או קובץ גיבוי שלה)", Filter = "קובץ הגדרות (*.json)|*.json" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                bool cs, ca, cn;
-                using (var f = new Form { Text = "מה לייבא מהתוכנה הישנה?", Size = new Size(460, 270), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
+                bool cs, ca, cn, cg;
+                using (var f = new Form { Text = "מה לייבא מהתוכנה הישנה?", Size = new Size(480, 330), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
                 {
                     var c1 = new CheckBox { Text = "📢 פרסומות, חסויות וג'ינגלים — עם לוחות הזמנים, ומצב שבת", Checked = true, Location = new Point(20, 20), AutoSize = true };
                     var c2 = new CheckBox { Text = "📰 הגדרות חדשות — סטרים, פתיח, סיום, ימים ושעות", Checked = true, Location = new Point(20, 56), AutoSize = true };
-                    var c3 = new CheckBox { Text = "🎵 שירים ותיקיות מוזיקה", Checked = false, Location = new Point(20, 92), AutoSize = true };
-                    var hint = new Label { Text = "מה שלא מסומן — לא נוגעים בו. אפשר להריץ שוב; כפילויות לא נוצרות.", Location = new Point(20, 130), Size = new Size(410, 40), ForeColor = Color.Gray };
+                    var c3 = new CheckBox { Text = "🎵 שירים ותיקיות מוזיקה", Checked = true, Location = new Point(20, 92), AutoSize = true };
+                    var c4 = new CheckBox { Text = "⚙ הגדרות כלליות — שם התחנה, מעבר בין שירים, מרווחי חזרה", Checked = true, Location = new Point(20, 128), AutoSize = true };
+                    var hint = new Label { Text = "מה שלא מסומן — לא נוגעים בו. אפשר להריץ שוב; כפילויות לא נוצרות.", Location = new Point(20, 168), Size = new Size(430, 44), ForeColor = Color.Gray };
                     var ok = new Button { Text = "ייבא", Dock = DockStyle.Bottom, Height = 44, DialogResult = DialogResult.OK };
-                    f.Controls.AddRange(new Control[] { c1, c2, c3, hint, ok }); f.AcceptButton = ok;
+                    f.Controls.AddRange(new Control[] { c1, c2, c3, c4, hint, ok }); f.AcceptButton = ok;
                     if (f.ShowDialog(this) != DialogResult.OK) return;
-                    ca = c1.Checked; cn = c2.Checked; cs = c3.Checked;
+                    ca = c1.Checked; cn = c2.Checked; cs = c3.Checked; cg = c4.Checked;
                 }
-                string err; var r = Library.ImportOld(st, d.FileName, cs, ca, cn, out err);
+                string err; var r = Library.ImportOld(st, d.FileName, cs, ca, cn, cg, out err);
                 if (err != null) { Msg("הייבוא נכשל: " + err); return; }
                 if (cn && news != null) { news.ResetPrints(); string pe = news.LoadPrints(); if (pe != null) r.NewsNote += "\n" + pe; }
                 ApplySettings(); saveDirty = true; RefreshFolders(); RefreshLib(); RefreshSpots(); station.Fill(); queueDirty = true;
@@ -381,7 +382,8 @@ namespace RadioStudio
                 if (ca) sb.Append("• פרסומות, חסויות וג'ינגלים: בקובץ יש ").Append(r.SpotsInFile).Append(" · נוספו ").Append(r.Spots).Append(r.SpotsDup > 0 ? " · כבר היו " + r.SpotsDup : "").Append(r.Shabbat ? " · מצב שבת יובא" : "").Append("\n");
                 if (cn) sb.Append("• חדשות: ").Append(r.News ? "יובאו מ\"" + r.NewsNote + "\"" : "לא נמצאה כתובת סטרים. מה שיש בקובץ: " + (r.Found.Count > 0 ? string.Join(" · ", r.Found) : "אין הגדרות חדשות")).Append("\n");
                 Program.Log("import " + d.FileName + ": " + sb.ToString().Replace("\n", " | ") + " found=" + string.Join(";", r.Found));
-                if (cs) sb.Append("• שירים: ").Append(r.Songs.ToString("N0")).Append("\n");
+                if (cs) sb.Append("• שירים: בקובץ יש ").Append(r.SongsInFile.ToString("N0")).Append(" · נוספו ").Append(r.Songs.ToString("N0")).Append("\n");
+                if (cg) sb.Append("• הגדרות כלליות: ").Append(r.General.Count > 0 ? string.Join(" · ", r.General) : "לא נמצאו").Append("\n");
                 if (ca && r.Spots > 0) { int miss; lock (st) miss = st.Spots.Count(x => !File.Exists(x.T.File)); if (miss > 0) sb.Append("\n⚠ ").Append(miss).Append(" קבצי פרסומת לא נמצאו במחשב הזה — בלשונית הפרסומות הם מסומנים \"קובץ חסר\"."); }
                 Msg(sb.ToString());
             }
@@ -528,7 +530,7 @@ namespace RadioStudio
                 var extra = Environment.GetEnvironmentVariable("RADIO_TEST_DROP");
                 if (!string.IsNullOrEmpty(extra)) { AddPaths(extra.Split(';'), 0); lock (station.L) testLog.Add("DROP -> queue[0]=" + (station.Queue.Count > 0 ? station.Queue[0].T.Title + " auto=" + station.Queue[0].Auto : "none")); }
                 SelfTestSpots(); SelfTestNews();
-                { var imp = Environment.GetEnvironmentVariable("RADIO_TEST_IMPORT"); if (!string.IsNullOrEmpty(imp)) { string ie; int before = st.Tracks.Count; var r = Library.ImportOld(st, imp, false, true, true, out ie); var sp = st.Spots.FirstOrDefault(x => x.T.Title == "מבצע פסח");
+                { var imp = Environment.GetEnvironmentVariable("RADIO_TEST_IMPORT"); if (!string.IsNullOrEmpty(imp)) { string ie; int before = st.Tracks.Count; var r = Library.ImportOld(st, imp, true, true, true, true, out ie); testLog.Add("GENERAL " + string.Join(" · ", r.General) + " songsInFile=" + r.SongsInFile + " songs=" + r.Songs); var sp = st.Spots.FirstOrDefault(x => x.T.Title == "מבצע פסח");
                     testLog.Add("IMPORT err=" + ie + " songs+=" + (st.Tracks.Count - before) + " spots=" + r.Spots + " news=" + r.News + " [" + r.NewsNote + "] dup=" + r.SpotsDup + " inFile=" + r.SpotsInFile + " found=" + string.Join(";", r.Found) + " url=" + st.News.Url + " hours=" + string.Join(",", st.News.Hours) + " intro=" + st.News.IntroFile + " on=" + st.News.On + " shabbat=" + st.Settings.ShabbatOn + " " + st.Settings.ShabbatStart + " paused=" + st.Settings.AdsPaused + (sp == null ? " SPOT-MISSING" : " spot: days=" + string.Join("", sp.Days) + " hours=" + string.Join(",", sp.Hours) + " mins=" + string.Join(",", sp.Mins) + " prio=" + sp.Prio + " end=" + sp.End + " kind=" + sp.Kind)); } }
                 search.Text = "3"; RefreshLib(); testLog.Add("SEARCH '3' -> " + view.Count); search.Text = ""; RefreshLib();
             }
