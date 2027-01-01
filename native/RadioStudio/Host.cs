@@ -34,6 +34,9 @@ namespace RadioStudio
         public bool LlmOn; public string LlmKey = "", LlmModel = "claude-opus-5-6", Effort = "medium";
         public string Style = "תחנת רדיו ישראלית בדרום פלורידה. הקהל: ישראלים ודוברי עברית שחיים בחו״ל ומתגעגעים לארץ. אווירה חמה, משפחתית ואופטימית.";
         public string Freq = "";                   // תדרים לאמירה בשידור, במילים
+        public bool HourOpen = true;               // פתיחת שעה: ברכה, שם התחנה, השעה והצגה עצמית
+        public bool WeatherOn; public string WeatherHours = "8,13,18", City = "מיאמי", Unit = "C";
+        public double Lat = 25.7617, Lon = -80.1918;
     }
 
     public class HostLogItem { public long At; public string Who, Text, Src, Note; }
@@ -47,7 +50,9 @@ namespace RadioStudio
         readonly object sync = new object();
         int songsSince; bool busy; string lastPres = "";
         readonly List<DateTime> spoke = new List<DateTime>();
-        class Clip { public string PrevFile, NextFile, Path, Text, Who, Src; }
+        class Clip { public string PrevFile, NextFile, Path, Text, Who, Src, OpenKey, WxKey; }
+        string openKey = "", wxKey = "";
+        class Extra { public bool Open; public string Wx, OpenKey, WxKey; public DateTime Air; }
         Clip ready;
         readonly Random rnd = new Random();
         public static string ElBase = Environment.GetEnvironmentVariable("RADIO_EL_URL") ?? "https://api.elevenlabs.io";
@@ -83,7 +88,7 @@ namespace RadioStudio
                 songsSince++;
                 if (ready != null)
                 {
-                    if (prev != null && ready.PrevFile == prev.File && ready.NextFile == cur.File) play = ready;
+                    if (prev != null && ready.PrevFile == prev.File && ready.NextFile == cur.File) { play = ready; if (play.OpenKey != null) openKey = play.OpenKey; if (play.WxKey != null) wxKey = play.WxKey; }   // מסמנים מיד — ההכנה הבאה רצה במקביל
                     else Log(ready.Who, ready.Text, ready.Src, "לא שודר — סדר השירים השתנה");
                     ready = null;
                 }
@@ -101,7 +106,7 @@ namespace RadioStudio
                 string err;
                 double dur = eng.PlayOverlay(c.Path, (float)Math.Pow(10, C.BoostDb / 20.0), Math.Max(0, Math.Min(100, C.DuckPct)) / 100f, out err);
                 if (dur <= 0) { Log(c.Who, c.Text, c.Src, "לא שודר — " + err); return; }
-                lock (sync) { songsSince = 0; spoke.Add(DateTime.Now); spoke.RemoveAll(x => (DateTime.Now - x).TotalHours > 1); lastPres = c.Who; }
+                lock (sync) { songsSince = 0; spoke.Add(DateTime.Now); spoke.RemoveAll(x => (DateTime.Now - x).TotalHours > 1); lastPres = c.Who; if (c.OpenKey != null) openKey = c.OpenKey; if (c.WxKey != null) wxKey = c.WxKey; }
                 Log(c.Who, c.Text, c.Src, "שודר · " + dur.ToString("0.0") + " שנ׳");
                 Status = "🎙 " + c.Who + " בשידור";
             }
@@ -146,13 +151,14 @@ namespace RadioStudio
             if (P == null) { Status = "⚠ אין מגיש פעיל עם Voice ID"; return null; }
             if (Clean(C.ElKey).Length == 0) { Status = "⚠ חסר מפתח ElevenLabs"; return null; }
             string text = null, src = "תבנית", note = null;
+            var ex = Plan(next != null);
             if (C.LlmOn && Clean(C.LlmKey).Length > 0)
             {
                 Status = "✍ Claude כותב…"; Fire();
-                try { text = Write(prev, next, P, pk == "f"); src = "Claude"; }
+                try { text = Write(prev, next, P, pk == "f", ex); src = "Claude"; }
                 catch (Exception e) { note = Short(e); Program.Log("host llm: " + e.Message); }
             }
-            if (text == null) text = Template(prev, next);
+            if (text == null) text = Template(prev, next, ex, P);
             Status = "🔊 ElevenLabs מקליט…"; Fire();
             byte[] mp3;
             try { mp3 = Tts(text, P); }
@@ -161,12 +167,38 @@ namespace RadioStudio
             string path = Path.Combine(CacheDir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + (wav ? ".wav" : ".mp3"));
             File.WriteAllBytes(path, mp3);
             if (note != null) Log(P.Name, "", "Claude", "נכשל, נכתב מתבנית — " + note);
-            return new Clip { PrevFile = prev == null ? null : prev.File, NextFile = next == null ? null : next.File, Path = path, Text = text, Who = P.Name, Src = src };
+            return new Clip { PrevFile = prev == null ? null : prev.File, NextFile = next == null ? null : next.File, Path = path, Text = text, Who = P.Name, Src = src, OpenKey = ex.Open ? ex.OpenKey : null, WxKey = ex.Wx != null ? ex.WxKey : null };
         }
 
         static string Short(Exception e) { string m = (e.InnerException ?? e).Message ?? ""; m = Regex.Replace(m, @"sk[-_][A-Za-z0-9_\-]{6,}", "sk-…"); return m.Length > 160 ? m.Substring(0, 160) : m; }
 
         static string Name(Track t) { return string.IsNullOrWhiteSpace(t.Artist) ? "\"" + t.Title + "\"" : t.Artist + " עם \"" + t.Title + "\""; }
+
+        /// <summary>מה עוד נכנס להכרזה: פתיחת שעה (בדקות הראשונות של השעה) ומזג אוויר (בשעות שנבחרו) — פעם אחת בשעה.</summary>
+        Extra Plan(bool transition)
+        {
+            var air = DateTime.Now;
+            if (transition) { double rem = eng.Duration - eng.Position; if (rem > 0 && rem < 1200) air = air.AddSeconds(rem / eng.TestSpeed); }
+            var ex = new Extra { Air = air, OpenKey = air.ToString("yyyyMMddHH"), WxKey = air.ToString("yyyyMMddHH") };
+            string ok, wk; lock (sync) { ok = openKey; wk = wxKey; }
+            ex.Open = transition && C.HourOpen && (air.Minute < 8 || Environment.GetEnvironmentVariable("RADIO_TEST_OPEN") != null) && ok != ex.OpenKey;
+            if (C.WeatherOn && wk != ex.WxKey && (C.WeatherHours ?? "").Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries).Contains(air.Hour.ToString()))
+            {
+                int temp; string cond, err;
+                if (Weather.Fetch(C.Lat, C.Lon, C.Unit == "F", out temp, out cond, out err)) ex.Wx = "ב" + C.City + " עכשיו " + temp + " מעלות" + (C.Unit == "F" ? " פרנהייט" : "") + (cond == null ? "" : ", " + cond);
+                else Program.Log("host weather: " + err);
+            }
+            return ex;
+        }
+
+        string Template(Track prev, Track next, Extra ex, Presenter P)
+        {
+            string body = Template(prev, next);
+            if (ex.Open) { int dot = body.IndexOf(". "); if (dot > 0 && body.Substring(0, dot).Contains(app.Settings.StationName ?? "\0")) body = body.Substring(dot + 2); }   // שם התחנה כבר נאמר בפתיחה
+            if (ex.Open) body = "השעה " + ex.Air.Hour + ", אתם מאזינים ל" + app.Settings.StationName + (string.IsNullOrWhiteSpace(C.Freq) ? "" : ", " + C.Freq.Trim()) + ". כאן " + P.Name + ". " + body;
+            if (ex.Wx != null) body = ex.Wx + ". " + body;
+            return body;
+        }
 
         string Template(Track prev, Track next)
         {
@@ -197,7 +229,7 @@ namespace RadioStudio
 7. שם התחנה ושמות השירים — בדיוק כפי שכתובים. שם אמן ישראלי שכתוב באותיות לטיניות — כתוב בעברית רק אם אתה בטוח לגמרי איך הוא נכתב.
 8. כתוב לאוזן: משפטים קצרים, פיסוק שמכתיב נשימות, קצב של שדרן אמיתי. שניים עד ארבעה משפטים, עד ארבעים מילים בערך.";
 
-        string Write(Track prev, Track next, Presenter P, bool female)
+        string Write(Track prev, Track next, Presenter P, bool female, Extra ex)
         {
             var now = DateTime.Now;
             var facts = new List<string> { "שם התחנה: " + app.Settings.StationName };
@@ -212,6 +244,10 @@ namespace RadioStudio
             List<string> recent; lock (app) recent = app.HostLog.Where(h => !string.IsNullOrEmpty(h.Text)).Select(h => h.Text).Reverse().Take(5).ToList();
             var user = new StringBuilder();
             user.Append("המגיש/ה מדבר/ת בלשון ").Append(female ? "נקבה" : "זכר").Append(".\n");
+            if (ex.Open) { facts.Add("שם המגיש/ה: " + P.Name); facts.Add("השעה בזמן השידור: " + ex.Air.ToString("HH:mm")); }
+            if (ex.Wx != null) facts.Add("מזג האוויר: " + ex.Wx);
+            if (ex.Open) user.Append("זו פתיחת שעה: פתח בברכת שלום חמה, שם התחנה" + (string.IsNullOrWhiteSpace(C.Freq) ? "" : " והתדרים") + ", השעה, והצגה עצמית בשם (כאן מותר להציג את עצמך). מותר עד שישים מילים.\n");
+            if (ex.Wx != null) user.Append("שלב משפט קצר על מזג האוויר, לפי העובדות בלבד.\n");
             user.Append(next != null ? "מה לכלול: התייחסות קצרה לשיר שהסתיים, ואז הצגת השיר הבא." : "מה לכלול: דיבור קצר על השיר והזמר שמתנגנים עכשיו, וזיהוי התחנה.").Append("\nעובדות:\n");
             foreach (var f in facts) user.Append("- ").Append(f).Append('\n');
             if (recent.Count > 0) { user.Append("\nהכרזות אחרונות (לא לחזור על הניסוחים שלהן):\n"); foreach (var r in recent) user.Append("- ").Append(r).Append('\n'); }
@@ -242,7 +278,7 @@ namespace RadioStudio
             if (!v3) t = Regex.Replace(tag.Replace(t, ""), @"\s+", " ").Trim();
             if (tag.Matches(t).Count > 4) throw new Exception("יותר מדי תגיות הבעה");
             if (Regex.IsMatch(tag.Replace(t, ""), @"[\[\]{}<>]")) throw new Exception("הטקסט כלל סימנים שאסור להקריא");
-            if (t.Length > 600) throw new Exception("הטקסט ארוך מדי");
+            if (t.Length > (ex.Open ? 900 : 600)) throw new Exception("הטקסט ארוך מדי");
             Func<string, string> nrm = x => Regex.Replace((x ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
             if (next != null && !nrm(tag.Replace(t, " ")).Contains(nrm(next.Title))) throw new Exception("שם השיר הבא לא הופיע כמו שהוא");
             return t;

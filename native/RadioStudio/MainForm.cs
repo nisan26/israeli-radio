@@ -170,6 +170,7 @@ namespace RadioStudio
             tpHist.Controls.Add(lvHist);
             var tpSpots = BuildSpotsTab();
             var tpNews = BuildNewsTab(); var tpHost = BuildHostTab();
+            HolyCalendar.Refresh(st, false, () => { saveDirty = true; });
             meta = new MetaPusher(st); station.ItemStarted += (t, k) => meta.Now(t, k);
             tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpNews); tabs.TabPages.Add(tpHost); tabs.TabPages.Add(tpHist);
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); else if (tabs.SelectedTab == tpSpots) RefreshSpots(); };
@@ -488,10 +489,15 @@ namespace RadioStudio
             }
         }
 
+        static readonly KeyValuePair<int, string>[] Cities = {
+            new KeyValuePair<int, string>(4164138, "מיאמי · Miami, FL"), new KeyValuePair<int, string>(4155966, "פורט לודרדייל · Fort Lauderdale, FL"), new KeyValuePair<int, string>(4148411, "בוקה רטון · Boca Raton, FL"),
+            new KeyValuePair<int, string>(4167147, "אורלנדו · Orlando, FL"), new KeyValuePair<int, string>(4174757, "טמפה · Tampa, FL"), new KeyValuePair<int, string>(5128581, "ניו יורק · New York"),
+            new KeyValuePair<int, string>(5368361, "לוס אנג'לס · Los Angeles"), new KeyValuePair<int, string>(281184, "ירושלים"), new KeyValuePair<int, string>(293397, "תל אביב") };
+
         // ---------------------------------------------------------------- הגדרות
         void ShowSettings()
         {
-            using (var f = new Form { Text = "הגדרות", Size = new Size(540, 600), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
+            using (var f = new Form { Text = "הגדרות", Size = new Size(560, 700), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font })
             {
                 var tl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(14), AutoSize = true };
                 tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55)); tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -506,16 +512,21 @@ namespace RadioStudio
                 var dev = (ComboBox)row("כרטיס קול (יציאה)", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
                 dev.Items.Add("ברירת המחדל של Windows"); foreach (var x in AudioEngine.Devices()) dev.Items.Add(x);
                 dev.SelectedIndex = Math.Max(0, Math.Min(dev.Items.Count - 1, st.Settings.Device + 1));
-                var shb = (CheckBox)row("מצב שבת — בלי פרסומות וחסויות", new CheckBox { Checked = st.Settings.ShabbatOn });
-                var shA = (TextBox)row("כניסת שבת (יום שישי, שעה)", new TextBox { Text = st.Settings.ShabbatStart, RightToLeft = RightToLeft.No });
-                var shB = (TextBox)row("צאת שבת (יום שבת, שעה)", new TextBox { Text = st.Settings.ShabbatEnd, RightToLeft = RightToLeft.No });
+                var shb = (CheckBox)row("מצב שבת וחג — בלי פרסומות וחסויות", new CheckBox { Checked = st.Settings.ShabbatOn });
+                var shOnl = (CheckBox)row("זמני שבת וחג אוטומטיים מהרשת", new CheckBox { Checked = st.Settings.ShabbatOnline });
+                var shGeo = (ComboBox)row("עיר (לזמני השבת)", new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList });
+                foreach (var c0 in Cities) shGeo.Items.Add(c0.Value); { int ix = Array.FindIndex(Cities, x => x.Key == st.Settings.GeonameId); if (ix < 0) { shGeo.Items.Add(st.Settings.ShabbatCity + " (" + st.Settings.GeonameId + ")"); ix = shGeo.Items.Count - 1; } shGeo.SelectedIndex = ix; }
+                var shA = (TextBox)row("בלי רשת — כניסת שבת (שישי)", new TextBox { Text = st.Settings.ShabbatStart, RightToLeft = RightToLeft.No });
+                var shB = (TextBox)row("בלי רשת — צאת שבת (שבת)", new TextBox { Text = st.Settings.ShabbatEnd, RightToLeft = RightToLeft.No });
                 var ok = new Button { Text = "שמור", Dock = DockStyle.Bottom, Height = 42, DialogResult = DialogResult.OK };
                 f.Controls.Add(tl); f.Controls.Add(ok); f.AcceptButton = ok;
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 st.Settings.StationName = name.Text.Trim(); st.Settings.CrossfadeSec = (double)cf.Value;
                 st.Settings.SongGapMin = (int)sg.Value; st.Settings.ArtistGapMin = (int)ag.Value;
                 st.Settings.Normalize = norm.Checked; st.Settings.TrimSilence = trim.Checked; st.Settings.AutoStart = auto.Checked; st.Settings.Device = dev.SelectedIndex - 1;
-                TimeSpan ts; st.Settings.ShabbatOn = shb.Checked;
+                TimeSpan ts; st.Settings.ShabbatOn = shb.Checked; st.Settings.ShabbatOnline = shOnl.Checked;
+                if (shGeo.SelectedIndex >= 0 && shGeo.SelectedIndex < Cities.Length) { st.Settings.GeonameId = Cities[shGeo.SelectedIndex].Key; st.Settings.ShabbatCity = Cities[shGeo.SelectedIndex].Value; }
+                HolyCalendar.Refresh(st, true, () => { saveDirty = true; spotStatusAt = DateTime.MinValue; });
                 if (TimeSpan.TryParse(shA.Text.Trim(), out ts)) st.Settings.ShabbatStart = shA.Text.Trim();
                 if (TimeSpan.TryParse(shB.Text.Trim(), out ts)) st.Settings.ShabbatEnd = shB.Text.Trim();
                 ApplySettings(); eng.SetDevice(st.Settings.Device); saveDirty = true;
@@ -540,7 +551,8 @@ namespace RadioStudio
         bool hostTestInit;
         void SelfTestTick()
         {
-            if (!hostTestInit) { hostTestInit = true; SelfTestHost(); if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.DelaySec = 0.2; } }
+            if (!hostTestInit) { hostTestInit = true; SelfTestHost(); if (Environment.GetEnvironmentVariable("RADIO_HEBCAL_URL") != null) { st.Settings.ShabbatOn = true; HolyCalendar.Refresh(st, true); }
+            if (MetaPusher.TestBase != null) { st.Meta.On = true; st.Meta.Host = "test"; st.Meta.Pass = "p w&d"; st.Meta.DelaySec = 0.2; } }
             double sec = (DateTime.UtcNow - started).TotalSeconds;
             double limit = selfTest.Length > 2 ? double.Parse(selfTest[2]) : 20;
             var cur = eng.Current;
@@ -565,6 +577,7 @@ namespace RadioStudio
                 lock (station.L) testLog.Add("QUEUE " + station.Queue.Count + ": " + string.Join(" | ", station.Queue.Select(q => q.T.Title)));
                 lock (st) foreach (var h in st.HostLog) testLog.Add("HOST " + Store.FromMs(h.At).ToString("HH:mm:ss") + " [" + h.Who + "/" + h.Src + "] " + h.Note + " :: " + h.Text);
                 testLog.Add("HOSTSTATUS " + host.Status + " duck=" + DeckSource.DuckTarget);
+                { string hn; bool hol = station.HolyNow(DateTime.Now, out hn); testLog.Add("HOLY now=" + hol + " name=" + hn + " ranges=" + st.HolyRanges.Count + " status=" + HolyCalendar.Status + " blocked=" + station.AdsBlocked(DateTime.Now) + " in3h=" + station.AdsBlocked(DateTime.Now.AddHours(3))); }
                 testLog.Add("META " + meta.Last + " gains=" + gainCount + " " + string.Join(",", st.Tracks.Where(x => x.GainOk).Take(6).Select(x => x.Gain.ToString("0.0"))) + " np=" + (File.Exists(Path.Combine(Program.BaseDir, "nowplaying.txt")) ? File.ReadAllText(Path.Combine(Program.BaseDir, "nowplaying.txt")) : "none"));
                 lock (st) testLog.Add("NEWSLOG " + string.Join(" | ", st.NewsLog.Select(n => n.Enter + " -> " + n.Exit + " " + n.Sec + "s")) + " maxIntro=" + maxI.ToString("0.00") + " maxOutro=" + maxO.ToString("0.00"));
                 lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));

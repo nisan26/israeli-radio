@@ -182,7 +182,15 @@ namespace RadioStudio
             if (now.DayOfWeek == DayOfWeek.Saturday) return now.TimeOfDay < b;
             return false;
         }
-        public bool AdsBlocked(DateTime now) { return St.Settings.AdsPaused || ShabbatNow(St.Settings, now); }
+        /// <summary>שבת או חג עכשיו? קודם לפי הזמנים מהרשת; כשאין — לפי השעות הידניות.</summary>
+        public bool HolyNow(DateTime now, out string name)
+        {
+            name = "שבת";
+            if (!St.Settings.ShabbatOn) return false;
+            if (St.Settings.ShabbatOnline) { string n; var r = HolyCalendar.InRange(St, now, out n); if (r.HasValue) { if (r.Value) name = n; return r.Value; } }
+            return ShabbatNow(St.Settings, now);
+        }
+        public bool AdsBlocked(DateTime now) { string n; return St.Settings.AdsPaused || HolyNow(now, out n); }
 
         static int RandMin(Spot s, DateTime t)
         {

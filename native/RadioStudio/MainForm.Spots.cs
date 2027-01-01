@@ -111,6 +111,7 @@ namespace RadioStudio
         void UpdateSpotStatus()
         {
             if (spotInfo == null) return;
+            HolyCalendar.Refresh(st, false, () => { saveDirty = true; });
             bool blocked = station.AdsBlocked(DateTime.Now);
             bAdsPause.Text = st.Settings.AdsPaused ? "▶ החזר פרסומות" : "⏸ השהה פרסומות";
             bAdsPause.BackColor = st.Settings.AdsPaused ? Color.FromArgb(255, 225, 170) : Color.White;
@@ -118,7 +119,7 @@ namespace RadioStudio
             spotStatusAt = DateTime.UtcNow;
             string txt;
             if (st.Settings.AdsPaused) txt = "⏸ פרסומות וחסויות מושהות — עד שתחזיר אותן. ג'ינגלים ומוזיקה ממשיכים.";
-            else if (blocked) txt = "🕯 שבת — פרסומות וחסויות מושהות.";
+            else if (blocked) { string hn; station.HolyNow(DateTime.Now, out hn); txt = "🕯 " + hn + " — פרסומות וחסויות מושהות עד צאת " + (hn == "שבת" ? "השבת" : "החג") + "."; }
             else
             {
                 var up = station.Upcoming(6).FirstOrDefault();

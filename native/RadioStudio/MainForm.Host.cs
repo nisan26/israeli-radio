@@ -62,7 +62,7 @@ namespace RadioStudio
         void HostSettingsDialog()
         {
             var c = st.Host;
-            using (var f = new Form { Text = "הגדרות מגיש AI", Size = new Size(700, 720), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font, AutoScroll = true })
+            using (var f = new Form { Text = "הגדרות מגיש AI", Size = new Size(700, 760), StartPosition = FormStartPosition.CenterParent, RightToLeft = RightToLeft.Yes, RightToLeftLayout = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = Font, AutoScroll = true })
             {
                 int y = 12;
                 Action<string> head = t => { f.Controls.Add(new Label { Text = t, Location = new Point(16, y), Size = new Size(640, 22), Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(30, 70, 140) }); y += 26; };
@@ -97,6 +97,12 @@ namespace RadioStudio
                 var from = (TextBox)row("פעיל משעה", ltr(c.ActiveFrom), 80);
                 var to = (TextBox)row("עד שעה", ltr(c.ActiveTo), 80);
                 var duck = (NumericUpDown)row("עוצמת המוזיקה בזמן הדיבור (%)", num(c.DuckPct, 0, 100), 70);
+                var hopen = (CheckBox)row("פתיחת שעה", new CheckBox { Text = "ברכה, שם התחנה, השעה והצגה עצמית — פעם בשעה", Checked = c.HourOpen }, 420);
+                var wxOn = (CheckBox)row("מזג אוויר", new CheckBox { Text = "פעיל", Checked = c.WeatherOn }, 100);
+                var wxH = (TextBox)row("   באילו שעות", ltr(c.WeatherHours), 160);
+                var wxCity = (TextBox)row("   שם העיר (כפי שאומרים)", new TextBox { Text = c.City }, 160);
+                var wxLat = (TextBox)row("   קו רוחב / קו אורך", ltr(c.Lat.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", " + c.Lon.ToString(System.Globalization.CultureInfo.InvariantCulture)), 220);
+                var wxF = (CheckBox)row("   יחידות", new CheckBox { Text = "פרנהייט (בלי סימון: צלזיוס)", Checked = c.Unit == "F" }, 300);
                 var delay = (NumericUpDown)row("שניות מתחילת השיר עד הדיבור", new NumericUpDown { DecimalPlaces = 1, Increment = 0.1m, Minimum = 0, Maximum = 10, Value = (decimal)Math.Max(0, Math.Min(10, c.TalkDelay)) }, 70);
                 var ok = new Button { Text = "שמור", Location = new Point(16, y + 6), Size = new Size(634, 40), DialogResult = DialogResult.OK };
                 f.Controls.Add(ok); f.AcceptButton = ok;
@@ -107,6 +113,8 @@ namespace RadioStudio
                 c.M.On = mOn.Checked; c.M.Name = mName.Text.Trim(); c.M.Voice = mVoice.Text.Trim(); c.FemalePct = (int)pct.Value;
                 c.LlmOn = llmOn.Checked; c.LlmKey = llmKey.Text.Trim(); c.LlmModel = llmModel.Text.Trim().Length > 0 ? llmModel.Text.Trim() : "claude-opus-5-6";
                 c.Style = style.Text.Trim(); c.Freq = freq.Text.Trim();
+                c.HourOpen = hopen.Checked; c.WeatherOn = wxOn.Checked; c.WeatherHours = wxH.Text.Trim(); c.City = wxCity.Text.Trim(); c.Unit = wxF.Checked ? "F" : "C";
+                { var ll = wxLat.Text.Split(','); double la, lo; if (ll.Length == 2 && double.TryParse(ll[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out la) && double.TryParse(ll[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lo)) { c.Lat = la; c.Lon = lo; } }
                 c.EverySongs = (int)every.Value; c.MaxPerHour = (int)maxH.Value; c.DuckPct = (int)duck.Value; c.TalkDelay = (double)delay.Value;
                 TimeSpan ts; if (TimeSpan.TryParse(from.Text.Trim(), out ts)) c.ActiveFrom = from.Text.Trim(); if (TimeSpan.TryParse(to.Text.Trim(), out ts)) c.ActiveTo = to.Text.Trim();
                 saveDirty = true;
@@ -116,7 +124,7 @@ namespace RadioStudio
         void SelfTestHost()
         {
             if (Environment.GetEnvironmentVariable("RADIO_TEST_HOST") == null) return;
-            var c = st.Host; c.On = true; c.ElKey = "test-el"; c.LlmOn = Environment.GetEnvironmentVariable("RADIO_LLM_URL") != null; c.LlmKey = "sk-ant-api03-TESTKEY_abc-123"; c.EverySongs = 1; c.MaxPerHour = 50; c.ActiveFrom = "00:00"; c.ActiveTo = "23:59";
+            var c = st.Host; c.On = true; c.ElKey = "test-el"; c.LlmOn = Environment.GetEnvironmentVariable("RADIO_LLM_URL") != null; c.LlmKey = "sk-ant-api03-TESTKEY_abc-123"; c.EverySongs = 1; c.MaxPerHour = 50; c.ActiveFrom = "00:00"; c.ActiveTo = "23:59"; if (Environment.GetEnvironmentVariable("RADIO_WX_URL") != null) { c.WeatherOn = true; c.WeatherHours = string.Join(",", Enumerable.Range(0, 24)); }
         }
     }
 }

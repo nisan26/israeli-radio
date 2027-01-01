@@ -250,6 +250,7 @@ namespace RadioStudio
                         if (sh != null)
                         {
                             st.Settings.ShabbatOn = Bool(sh, "on"); TimeSpan ts;
+                            if (sh.ContainsKey("online")) st.Settings.ShabbatOnline = Bool(sh, "online"); int gid = Int(sh, "geonameid", 0); if (gid > 0) st.Settings.GeonameId = gid; if (Str(sh, "city") != "") st.Settings.ShabbatCity = Str(sh, "city");
                             if (TimeSpan.TryParse(Str(sh, "startHm"), out ts)) st.Settings.ShabbatStart = Str(sh, "startHm");
                             if (TimeSpan.TryParse(Str(sh, "endHm"), out ts)) st.Settings.ShabbatEnd = Str(sh, "endHm");
                             res.Shabbat = true;
@@ -276,6 +277,10 @@ namespace RadioStudio
                             if (Str(llm, "model") != "") c.LlmModel = Str(llm, "model"); if (Str(llm, "effort") != "") c.Effort = Str(llm, "effort"); if (Str(llm, "style").Trim() != "") c.Style = Str(llm, "style").Trim();
                         }
                         if (prof != null && Str(prof, "freq").Trim() != "") c.Freq = Str(prof, "freq").Trim();
+                        if (Str(ho, "city") != "") c.City = Str(ho, "city"); c.Lat = Dbl(ho, "lat", c.Lat); c.Lon = Dbl(ho, "lon", c.Lon); if (Str(ho, "unit") != "") c.Unit = Str(ho, "unit");
+                        var cats = Obj(ho, "cats"); var cw = Obj(cats, "weather"); var co = Obj(cats, "hourOpen");
+                        if (cw != null) { c.WeatherOn = Bool(cw, "on"); if (Str(cw, "hours") != "") c.WeatherHours = Str(cw, "hours"); }
+                        if (co != null && co.ContainsKey("on")) c.HourOpen = Bool(co, "on");
                         res.HostNote = (c.On ? "פעיל" : "כבוי") + " · מפתח ElevenLabs: " + (c.ElKey != "" ? "יש" : "אין") + " · " + c.F.Name + " ו" + c.M.Name + " · Claude: " + (c.LlmOn ? "פעיל" : "כבוי") + ", מפתח: " + (c.LlmKey != "" ? "יש" : "אין") + " · כל " + c.EverySongs + " שירים";
                     }
                     if (news)

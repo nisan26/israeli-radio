@@ -68,6 +68,8 @@ namespace RadioStudio
         public bool Normalize = true;              // איזון עוצמה בין שירים
         public int JingleEvery = 0;                // ג'ינגל בין שירים כל N שירים (0 = כבוי)
         public bool ShabbatOn;
+        public bool ShabbatOnline = true;          // זמני שבת וחג מהרשת (Hebcal)
+        public int GeonameId = 4164138; public string ShabbatCity = "מיאמי · Miami, FL";
         public string ShabbatStart = "18:00", ShabbatEnd = "20:00";   // שישי → שבת
     }
 
@@ -82,6 +84,7 @@ namespace RadioStudio
         public List<NewsLogItem> NewsLog = new List<NewsLogItem>();
         public HostSettings Host = new HostSettings();
         public MetaSettings Meta = new MetaSettings();
+        public List<HolyRange> HolyRanges = new List<HolyRange>(); public long HolyFrom, HolyUntil; public int HolyGeo;
         public List<HostLogItem> HostLog = new List<HostLogItem>();
     }
 
@@ -111,6 +114,7 @@ namespace RadioStudio
                     if (s.Host == null) s.Host = new HostSettings(); if (s.Host.F == null) s.Host.F = new Presenter(); if (s.Host.M == null) s.Host.M = new Presenter();
                     if (s.HostLog == null) s.HostLog = new List<HostLogItem>();
                     if (s.Meta == null) s.Meta = new MetaSettings();
+                    if (s.HolyRanges == null) s.HolyRanges = new List<HolyRange>();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
                     foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }
                     s.Tracks.RemoveAll(t => t == null || string.IsNullOrEmpty(t.File));
