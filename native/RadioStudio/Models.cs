@@ -44,7 +44,7 @@ namespace RadioStudio
         public bool RandomMin;                     // דקה אקראית בכל שעה
         public int Prio;                           // 1 = ראשון · 0 = בלי עדיפות
         public string Start = "", End = "";        // yyyy-MM-dd — תאריכי קמפיין
-        public string Pos = "";                    // ג'ינגל: before/after = צמוד להפסקת פרסומות
+        public string Pos = "";                    // ג'ינגל: before/after = צמוד להפסקת פרסומות · postnews = מיד אחרי החדשות
         public bool Rotate;                        // ג'ינגל: גם בין שירים
         public string LastSlot = "";
         public long LastPlayed;
@@ -75,6 +75,8 @@ namespace RadioStudio
         public List<HistoryItem> History = new List<HistoryItem>();
         public List<Spot> Spots = new List<Spot>();
         public List<HistoryItem> SpotLog = new List<HistoryItem>();
+        public NewsSettings News = new NewsSettings();
+        public List<NewsLogItem> NewsLog = new List<NewsLogItem>();
     }
 
     public static class Store
@@ -97,6 +99,9 @@ namespace RadioStudio
                     if (s.History == null) s.History = new List<HistoryItem>();
                     if (s.Spots == null) s.Spots = new List<Spot>();
                     if (s.SpotLog == null) s.SpotLog = new List<HistoryItem>();
+                    if (s.News == null) s.News = new NewsSettings();
+                    if (s.News.Hours == null) s.News.Hours = new List<int>(); if (s.News.Days == null) s.News.Days = new List<int>();
+                    if (s.NewsLog == null) s.NewsLog = new List<NewsLogItem>();
                     s.Spots.RemoveAll(x => x == null || x.T == null || string.IsNullOrEmpty(x.T.File));
                     foreach (var x in s.Spots) { if (x.Days == null) x.Days = new List<int>(); if (x.Hours == null) x.Hours = new List<int>(); if (x.Mins == null) x.Mins = new List<int> { 0 }; }
                     s.Tracks.RemoveAll(t => t == null || string.IsNullOrEmpty(t.File));

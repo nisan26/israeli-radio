@@ -84,6 +84,7 @@ namespace RadioStudio
         {
             if (x.Kind == "jingle" && x.Pos == "before") return "לפני הפרסומות";
             if (x.Kind == "jingle" && x.Pos == "after") return "אחרי הפרסומות";
+            if (x.Kind == "jingle" && x.Pos == "postnews") return "אחרי החדשות";
             if (x.RandomMin) return "דקה אקראית";
             return string.Join(" ", x.Mins.OrderBy(a => a).Select(a => ":" + a.ToString("00")));
         }
@@ -214,7 +215,7 @@ namespace RadioStudio
                 y += 34; f.Controls.Add(new Label { Text = "בלי סימון = בלי הגבלת תאריך", Location = new Point(170, y), AutoSize = true, ForeColor = Color.Gray });
                 y += 30; lab("ג'ינגל — מיקום", y);
                 var pos = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(170, y), Width = 260 };
-                pos.Items.AddRange(new object[] { "לפי התזמון שלמעלה", "לפני כל הפסקת פרסומות", "אחרי כל הפסקת פרסומות" }); pos.SelectedIndex = x.Pos == "before" ? 1 : x.Pos == "after" ? 2 : 0; f.Controls.Add(pos);
+                pos.Items.AddRange(new object[] { "לפי התזמון שלמעלה", "לפני כל הפסקת פרסומות", "אחרי כל הפסקת פרסומות", "מיד אחרי החדשות" }); pos.SelectedIndex = x.Pos == "before" ? 1 : x.Pos == "after" ? 2 : x.Pos == "postnews" ? 3 : 0; f.Controls.Add(pos);
                 y += 34;
                 var rot = new CheckBox { Text = "ג'ינגל — להשמיע גם בין שירים (לפי \"כל N שירים\")", Checked = x.Rotate, Location = new Point(170, y), AutoSize = true }; f.Controls.Add(rot);
                 Action vis = () => { bool j = kind.SelectedIndex == 2; pos.Enabled = j; rot.Enabled = j; };
@@ -244,7 +245,7 @@ namespace RadioStudio
                     s.On = on.Checked; s.Days = dl.ToList(); s.Hours = hl.ToList(); s.Mins = ml.ToList(); s.RandomMin = mode.SelectedIndex == 4;
                     s.Prio = (int)prio.Value;
                     s.Start = from.Checked ? from.Value.ToString("yyyy-MM-dd") : ""; s.End = to.Checked ? to.Value.ToString("yyyy-MM-dd") : "";
-                    s.Pos = s.Kind == "jingle" ? (pos.SelectedIndex == 1 ? "before" : pos.SelectedIndex == 2 ? "after" : "") : "";
+                    s.Pos = s.Kind == "jingle" ? (pos.SelectedIndex == 1 ? "before" : pos.SelectedIndex == 2 ? "after" : pos.SelectedIndex == 3 ? "postnews" : "") : "";
                     s.Rotate = s.Kind == "jingle" && rot.Checked;
                     s.LastSlot = "";
                 }
@@ -295,6 +296,7 @@ namespace RadioStudio
                 var a = AddSpots(new[] { f }, kind); if (a.Count == 0) continue;
                 var s = a[0];
                 if (n.StartsWith("jb")) { s.Pos = "before"; s.Rotate = false; }
+                else if (n.StartsWith("jn")) { s.Pos = "postnews"; s.Rotate = false; }
                 else if (n.StartsWith("jr")) { s.Rotate = true; s.Mins = new List<int>(); }
                 else { s.Mins = Enumerable.Range(0, 60).ToList(); s.Prio = n.Contains("2") ? 1 : 0; }
             }

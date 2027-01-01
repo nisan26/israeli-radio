@@ -20,6 +20,8 @@ namespace RadioStudio
         System.Threading.Timer spotTimer;
         int songsSinceJingle, jingleRot, posRotB, posRotA;
         public volatile string CurrentKind = "song";
+        public volatile bool Hold;          // חדשות באוויר — האוטומציה ממתינה
+        int postRot;
         const int Ahead = 10;
 
         public Station(AppState st, AudioEngine eng)
@@ -34,8 +36,8 @@ namespace RadioStudio
         void Say(string s) { var h = Note; if (h != null) h(s); }
 
         public void Start() { OnAir = true; if (Eng.Paused) Eng.Resume(); if (Eng.Current == null) PlayNext(0); else Fire(); }
-        public void StopAir() { OnAir = false; Eng.Stop(0.6); Fire(); }
-        public void Skip() { if (!OnAir) { Start(); return; } PlayNext(0.7); }
+        public void StopAir() { OnAir = false; if (Hold) { var h = SkipNews; if (h != null) h(); } Eng.Stop(0.6); Fire(); }
+        public void Skip() { if (Hold) { var h = SkipNews; if (h != null) h(); return; } if (!OnAir) { Start(); return; } PlayNext(0.7); }
 
         public void PlayNow(Track t) { lock (L) { Queue.RemoveAll(q => q.T == t); Queue.Insert(0, new QItem { T = t }); } OnAir = true; PlayNext(0.7); }
         public void AddNext(IEnumerable<Track> ts, int at = 0)
@@ -62,8 +64,18 @@ namespace RadioStudio
         }
         void Trim() { for (int i = Queue.Count - 1; i >= 0 && Queue.Count(q => q.Spot == null) > Ahead; i--) if (Queue[i].Auto) Queue.RemoveAt(i); }
 
+        public void EnterNews() { Hold = true; CurrentKind = "news"; Eng.Stop(0.8); Fire(); }
+        public void ExitNews()
+        {
+            Hold = false;
+            List<Spot> j; lock (St) j = St.Spots.Where(s => s.Kind == "jingle" && s.Pos == "postnews" && Eligible(s, DateTime.Now)).OrderBy(s => s.Prio > 0 ? s.Prio : 999).ThenBy(s => s.T.Title).ToList();
+            if (j.Count > 0) { var p = j[postRot++ % j.Count]; lock (L) Queue.Insert(0, new QItem { T = p.T, Spot = p }); }
+            if (OnAir) PlayNext(0); else Fire();
+        }
+
         public void PlayNext(double fade)
         {
+            if (Hold) return;
             for (int tries = 0; tries < 6; tries++)
             {
                 QItem it;
@@ -187,6 +199,7 @@ namespace RadioStudio
             return true;
         }
         static bool Timed(Spot s) { return !(s.Kind == "jingle" && !string.IsNullOrEmpty(s.Pos)); }
+        public Action SkipNews;
         public bool Match(Spot s, DateTime t)
         {
             if (!Timed(s) || !Eligible(s, t)) return false;

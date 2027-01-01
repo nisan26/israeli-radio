@@ -169,7 +169,20 @@ namespace RadioStudio
 
         public float Volume { get { return master == null ? 1 : master.Volume; } set { if (master != null) master.Volume = Math.Max(0, Math.Min(1.5f, value)); } }
 
-        static WaveStream OpenReader(string file)
+        /// <summary>מקור חי (סטרים החדשות) — נכנס למיקסר לצד הדקים.</summary>
+        public void AddLive(ISampleProvider p) { lock (sync) mixer.AddMixerInput(p); if (Paused) Resume(); }
+        public void RemoveLive(ISampleProvider p) { lock (sync) { try { mixer.RemoveMixerInput(p); } catch { } } }
+
+        public static ISampleProvider To44Stereo(IWaveProvider r)
+        {
+            ISampleProvider sp = r.ToSampleProvider();
+            if (sp.WaveFormat.Channels == 1) sp = new MonoToStereoSampleProvider(sp);
+            else if (sp.WaveFormat.Channels != 2) sp = new MultiplexingSampleProvider(new[] { sp }, 2);
+            if (sp.WaveFormat.SampleRate != Rate) sp = new WdlResamplingSampleProvider(sp, Rate);
+            return sp;
+        }
+
+        public static WaveStream OpenReader(string file)
         {
             string ext = (Path.GetExtension(file) ?? "").ToLowerInvariant();
             if (ext == ".ogg" || ext == ".oga") return new NAudio.Vorbis.VorbisWaveReader(file);

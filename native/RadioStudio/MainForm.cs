@@ -168,7 +168,8 @@ namespace RadioStudio
             };
             tpHist.Controls.Add(lvHist);
             var tpSpots = BuildSpotsTab();
-            tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpHist);
+            var tpNews = BuildNewsTab();
+            tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpNews); tabs.TabPages.Add(tpHist);
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); else if (tabs.SelectedTab == tpSpots) RefreshSpots(); };
             split.Panel2.Controls.Add(tabs);
 
@@ -228,6 +229,7 @@ namespace RadioStudio
             string ck = station.CurrentKind;
             now.Title = cur == null ? "" : cur.Title; now.Artist = cur == null ? "" : (ck == "song" ? cur.Artist : KindHe(ck));
             now.Pos = eng.Position; now.Dur = eng.Duration; now.OnAir = station.OnAir; now.Paused = eng.Paused;
+            NewsUiTick();
             now.Meter(eng.PeakL, eng.PeakR);
             now.Invalidate();
             if (queueDirty) { queueDirty = false; RefreshQueue(); }
@@ -484,31 +486,36 @@ namespace RadioStudio
                 if (r != DialogResult.Yes) { e.Cancel = true; return; }
             }
             closing = true; ui.Stop(); saveT.Stop();
-            station.OnAir = false; eng.Stop(0.2); Thread.Sleep(Program.IsWindows ? 260 : 0);
+            station.OnAir = false; if (news != null) { news.ExitNow(); news.Lis.Stop(); } eng.Stop(0.2); Thread.Sleep(Program.IsWindows ? 260 : 0);
             Store.Save(st); eng.Dispose();
         }
 
         // ---------------------------------------------------------------- בדיקה עצמית (לפיתוח)
+        string lastNews = ""; float maxI, maxO;
         int testStage; readonly List<string> testLog = new List<string>(); string lastTitle;
         void SelfTestTick()
         {
             double sec = (DateTime.UtcNow - started).TotalSeconds;
             double limit = selfTest.Length > 2 ? double.Parse(selfTest[2]) : 20;
             var cur = eng.Current;
+            string ns = news.State + (news.State == NewsEngine.St.Idle ? "" : ""); if (ns != lastNews) { lastNews = ns; testLog.Add(sec.ToString("0.0") + "s NEWS " + ns + " · " + news.Status + " · i=" + news.Lis.IntroScore.ToString("0.00") + " o=" + news.Lis.OutroScore.ToString("0.00")); }
+            if (news.Lis.IntroScore > maxI) maxI = news.Lis.IntroScore; if (news.Lis.OutroScore > maxO) maxO = news.Lis.OutroScore;
             if (cur != null && cur.Title != lastTitle) { lastTitle = cur.Title; testLog.Add(sec.ToString("0.0") + "s PLAY [" + station.CurrentKind + "] " + cur.Display + " dur=" + eng.Duration.ToString("0.0")); }
             if (testStage == 0 && sec > limit * 0.35)
             {
                 testStage = 1;
                 var extra = Environment.GetEnvironmentVariable("RADIO_TEST_DROP");
                 if (!string.IsNullOrEmpty(extra)) { AddPaths(extra.Split(';'), 0); lock (station.L) testLog.Add("DROP -> queue[0]=" + (station.Queue.Count > 0 ? station.Queue[0].T.Title + " auto=" + station.Queue[0].Auto : "none")); }
-                SelfTestSpots();
+                SelfTestSpots(); SelfTestNews();
                 search.Text = "3"; RefreshLib(); testLog.Add("SEARCH '3' -> " + view.Count); search.Text = ""; RefreshLib();
             }
+            if (testStage == 1 && sec > limit * 0.6 && Environment.GetEnvironmentVariable("RADIO_TEST_NEWS") != null) testStage = 2;
             if (testStage == 1 && sec > limit * 0.6) { testStage = 2; station.Skip(); testLog.Add(sec.ToString("0.0") + "s SKIP"); }
             if (testStage == 2 && sec > limit)
             {
                 testStage = 3;
                 lock (station.L) testLog.Add("QUEUE " + station.Queue.Count + ": " + string.Join(" | ", station.Queue.Select(q => q.T.Title)));
+                lock (st) testLog.Add("NEWSLOG " + string.Join(" | ", st.NewsLog.Select(n => n.Enter + " -> " + n.Exit + " " + n.Sec + "s")) + " maxIntro=" + maxI.ToString("0.00") + " maxOutro=" + maxO.ToString("0.00"));
                 lock (st) testLog.Add("SPOTLOG " + string.Join(" | ", st.SpotLog.Select(h => Store.FromMs(h.At).ToString("HH:mm:ss") + " " + h.Kind + " " + h.Title)));
                 lock (st) testLog.Add("TRACKS " + st.Tracks.Count + " HISTORY " + st.History.Count + " META " + st.Tracks.Count(t => t.Meta) + " onAir=" + station.OnAir + " peak=" + eng.PeakL.ToString("0.00"));
                 var titles = st.History.Select(h => h.Title).ToList();

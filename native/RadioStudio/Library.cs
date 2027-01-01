@@ -119,7 +119,7 @@ namespace RadioStudio
                 if (p.TryGetValue("prio", out v) && v != null) { try { s.Prio = Convert.ToInt32(v); } catch { } }
                 if (p.TryGetValue("start", out v) && v is string) s.Start = (string)v;
                 if (p.TryGetValue("end", out v) && v is string) s.End = (string)v;
-                if (p.TryGetValue("pos", out v) && v is string && ((string)v == "before" || (string)v == "after")) s.Pos = (string)v;
+                if (p.TryGetValue("pos", out v) && v is string && ((string)v == "before" || (string)v == "after" || (string)v == "postnews")) s.Pos = (string)v;
             }
             st.Spots.Add(s); return true;
         }
