@@ -128,8 +128,8 @@ namespace RadioStudio
                 catch (Exception e) { ok = false; msg = (msg.Length > 0 ? msg + " · " : "") + "העלאת FTP נכשלה — " + e.Message; }
             }
             string url = served ?? ((C.ArtBase ?? "").Trim().Length > 0 ? C.ArtBase.Trim() : null);
-            ArtOk = ok; ArtLast = !tried ? "" : stamp + (ok ? " ✔ תמונה: " + (bytes == null ? "אין לשיר הזה (נוקתה)" : (bytes.Length / 1024) + " KB" + (url != null ? " · " + url : "")) : " ⚠ " + msg);
-            return bytes == null && served == null ? null : url;
+            ArtOk = ok; ArtLast = !tried ? (url != null ? stamp + " ✔ נשלחה כתובת התמונה הקבועה: " + url : "ℹ התמונה נשמרת במחשב בלבד — לא הוגדר מקלט בשרת, FTP או כתובת ציבורית") : stamp + (ok ? " ✔ תמונה: " + (bytes == null ? "אין לשיר הזה (נוקתה)" : (bytes.Length / 1024) + " KB" + (url != null ? " · " + url : "")) : " ⚠ " + msg);
+            return url;      // כתובת קבועה (למשל לוגו באתר) נשלחת תמיד, גם לשיר בלי כריכה
         }
 
         void WriteLocal(string title, string kind, string art)

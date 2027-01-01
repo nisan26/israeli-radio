@@ -11,6 +11,7 @@ namespace RadioStudio
         public string Station = "", Title = "", Artist = "", NextUp = "";
         public double Pos, Dur; public float L, R; public bool OnAir, Paused;
         float holdL, holdR;
+        public Image Cover;                       // כריכת השיר או לוגו התחנה
         public event Action<double> SeekRequested;
         readonly Font fBig, fMid, fSmall, fClock;
         Rectangle bar;
@@ -59,7 +60,21 @@ namespace RadioStudio
             int mx = pad + 4, my = 88, mw = clockW - 30, mh = 7;
             DrawMeter(g, mx, my, mw, mh, Db(L)); DrawMeter(g, mx, my + 11, mw, mh, Db(R));
             // צד ימין: טקסטים
-            var tr = new RectangleF(pad + clockW + 10, 0, w - clockW - pad * 2 - 10, h);
+            int cw = 0;
+            if (Cover != null)
+            {
+                cw = 108; var cr = new Rectangle(w - pad - cw, 12, cw, cw);
+                try
+                {
+                    double sc = Math.Min(cw / (double)Cover.Width, cw / (double)Cover.Height); int iw = (int)(Cover.Width * sc), ih = (int)(Cover.Height * sc);
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(Cover, cr.X + (cw - iw) / 2, cr.Y + (cw - ih) / 2, iw, ih);
+                    using (var p = new Pen(Color.FromArgb(60, 84, 130))) g.DrawRectangle(p, cr);
+                }
+                catch { }
+                cw += 14;
+            }
+            var tr = new RectangleF(pad + clockW + 10, 0, w - clockW - pad * 2 - 10 - cw, h);
             using (var b = new SolidBrush(OnAir ? Color.FromArgb(255, 95, 95) : Color.FromArgb(130, 150, 185)))
                 g.DrawString((OnAir ? (Paused ? "⏸ מושהה" : "● באוויר") : "○ לא משדר") + "   ·   " + Station, fSmall, b, new RectangleF(tr.X, 12, tr.Width, 20), rtl);
             using (var b = new SolidBrush(Color.White))

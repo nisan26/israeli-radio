@@ -171,7 +171,8 @@ namespace RadioStudio
             var tpSpots = BuildSpotsTab();
             var tpNews = BuildNewsTab(); var tpHost = BuildHostTab(); var tpProg = BuildProgTab(); var tpHits = BuildHitsTab();
             HolyCalendar.Refresh(st, false, () => { saveDirty = true; });
-            meta = new MetaPusher(st); station.ItemStarted += (t, k) => meta.Now(t, k);
+            meta = new MetaPusher(st); station.ItemStarted += (t, k) => { meta.Now(t, k); ShowCover(k == "song" && t != null ? t.File : null); };
+            ShowCover(null);
             tabs.TabPages.Add(tpLib); tabs.TabPages.Add(tpSpots); tabs.TabPages.Add(tpNews); tabs.TabPages.Add(tpHost); tabs.TabPages.Add(tpProg); tabs.TabPages.Add(tpHits); tabs.TabPages.Add(tpHist);
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == tpHist) RefreshHist(); else if (tabs.SelectedTab == tpSpots) RefreshSpots(); };
             split.Panel2.Controls.Add(tabs);
@@ -226,6 +227,17 @@ namespace RadioStudio
         }
 
         // ---------------------------------------------------------------- רענון
+        /// <summary>מציג בחלון את כריכת השיר, ואם אין — את לוגו התחנה.</summary>
+        void ShowCover(string file)
+        {
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Image img = null;
+                try { var b = meta.Cover(file); if (b != null) using (var ms = new MemoryStream(b)) using (var tmp = Image.FromStream(ms)) img = new Bitmap(tmp, new Size(Math.Min(tmp.Width, 320), Math.Min(tmp.Height, 320 * tmp.Height / Math.Max(1, tmp.Width)))); } catch { img = null; }
+                try { BeginInvoke((Action)(() => { var old = now.Cover; now.Cover = img; now.Invalidate(); if (old != null) old.Dispose(); })); } catch { }
+            });
+        }
+
         void UiTick()
         {
             var cur = eng.Current;

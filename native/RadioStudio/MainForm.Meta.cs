@@ -66,6 +66,7 @@ namespace RadioStudio
                 f.Controls.Add(test); f.Controls.Add(ok); f.AcceptButton = ok;
                 f.ClientSize = new Size(f.ClientSize.Width, y + 56);
                 if (f.ShowDialog(this) == DialogResult.OK) save();
+                { var cur = eng.Current; ShowCover(cur != null && station.CurrentKind == "song" ? cur.File : null); }
             }
         }
     }
